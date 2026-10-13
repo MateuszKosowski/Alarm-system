@@ -1,0 +1,287 @@
+# AlarmSystem
+
+Backend w Java 25 i Spring Boot 4.1.1, budowany przez Maven Wrapper 3.9.16
+i uruchamiany z PostgreSQL 18 przez Docker Compose.
+Panel administratora całego systemu jest webową aplikacją Thymeleaf: pozwala tworzyć szkoły,
+generować kody QR dołączenia i przeglądać rekordy bazy. Aplikacje mobilne oraz uruchamianie, odwoływanie i rozsyłanie
+alarmów nie są jeszcze zaimplementowane.
+
+API pozwala już zarejestrować instalację telefonu kodem dołączenia i odczytać jej
+szkołę oraz rolę. Nauczyciel podaje też imię i nazwisko;
+osoba i instalacja są zapisywane w jednej transakcji. Przyjmujemy rejestrację nauczycieli
+w obecności administratora. Kontrakt i przykłady opisuje [API urządzeń](docs/api-urzadzen.md).
+
+Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
+[plan Androida](docs/plan-android.md).
+
+## Struktura kodu
+
+Pakiety w `pl.schoolalarm.backend` są podzielone według warstw:
+
+- `controller` — obsługa API oraz stron panelu;
+- `service` — logika aplikacji;
+- `repository` — zapytania i zapis do bazy;
+- `model` — modele danych;
+- `dto` — formularze, żądania i odpowiedzi API oraz dane widoków;
+- `config` — konfiguracja Spring Security i katalog tabel panelu;
+- `security` — filtry, tokeny instalacji, sesja MFA, szyfrowanie i limity prób.
+
+Testy odzwierciedlają ten sam podział pakietów.
+
+## Uruchomienie lokalne
+
+Wymagany jest Docker Desktop z kontenerami Linux albo Docker Engine z Docker Compose v2.
+JDK i Maven na komputerze nie są potrzebne: obraz buduje projekt przez Maven Wrapper.
+Polecenia wykonuj w głównym katalogu repozytorium.
+
+Przygotuj konfigurację lokalną:
+
+```powershell
+.\scripts\initialize-local-env.ps1
+```
+
+Skrypt tworzy brakujący `.env` z losowymi hasłami i kluczem szyfrowania MFA.
+Jeśli plik już istnieje, zachowuje jego wartości, hasła i klucz; dopisuje brakujące
+ustawienia z `.env.example` oraz generuje brakujący `ADMIN_MFA_ENCRYPTION_KEY`.
+Ponowne uruchomienie skryptu z kompletną konfiguracją zachowuje zawartość pliku.
+Nie zastępuj istniejącego `.env` przykładem.
+Plik jest pomijany przez Git i zawiera sekrety.
+`POSTGRES_PASSWORD` służy bazie danych, a `APP_USER` i `APP_PASSWORD` logowaniu do panelu.
+
+```powershell
+docker compose up --build -d --wait
+docker compose ps
+```
+
+Compose uruchamia usługi `backend` i `postgres`; obie powinny mieć status `healthy`.
+Panel otworzysz pod adresem [http://localhost:8080/admin](http://localhost:8080/admin).
+Zaloguj się wartościami `APP_USER` i `APP_PASSWORD` z `.env`, a następnie potwierdź
+dostęp kodem z aplikacji Authenticator.
+
+Domyślnie backend nasłuchuje na `127.0.0.1:8080`, a PostgreSQL na `127.0.0.1:5432`.
+Porty można zmienić przez `APP_PORT` i `POSTGRES_PORT` w `.env`.
+Sprawdzanie zdrowia korzysta z Actuator na wewnętrznym porcie `8081`, bez publikacji na hoście.
+Budowanie obrazu pomija testy; zdrowy kontener nie zastępuje uruchomienia testów projektu.
+
+## Panel i logowanie dwuskładnikowe
+
+Przy pierwszym logowaniu panel pokaże lokalnie wygenerowany kod QR do połączenia
+Google Authenticator, Microsoft Authenticator lub innej aplikacji obsługującej TOTP.
+Zeskanuj QR i wpisz sześciocyfrowy kod. Dostęp do panelu zostanie przyznany dopiero
+po potwierdzeniu konfiguracji. Kolejne logowania wymagają hasła i aktualnego kodu;
+wylogowanie kończy sesję.
+
+W panelu możesz utworzyć szkołę, wygenerować kod dołączenia oraz przeglądać wszystkie 13 tabel, w tym historię
+migracji i konfigurację MFA. Listy mają paginację. Tokeny dostępu instalacji, tokeny
+push, klucz Authenticatora i tokeny blokad kolejki są ukryte w podglądzie.
+Pozostałe rekordy są dostępne do odczytu; panel nie uruchamia alarmów ani nie wysyła
+powiadomień. Jest przeznaczony dla właściciela całego systemu, a nie administratorów
+poszczególnych szkół.
+
+`ADMIN_MFA_ENCRYPTION_KEY` to stały klucz szyfrowania sekretów Authenticatora:
+32 losowe bajty zapisane jako Base64. Zachowaj jego bezpieczną kopię razem z kopią
+bazy danych. Nie generuj nowego klucza przy każdym wdrożeniu — istniejącej konfiguracji
+MFA nie da się odczytać innym kluczem.
+
+## Kody dołączenia i QR
+
+W sekcji **Kody dołączenia** wybierz szkołę i rolę (**Uczeń** lub **Nauczyciel**),
+a następnie kliknij **Generuj QR**. Kod jest zapisany w bazie wraz ze szkołą, rolą
+i terminem ważności. QR zawiera sam losowy kod; przypisanie do szkoły i roli pochodzi z bazy.
+QR możesz wyświetlić oraz pobrać jako SVG.
+
+Przy dołączeniu z kodem nauczyciela API wymaga `firstName` i `lastName`.
+Powstaje profil w `persons` powiązany z instalacją przez `devices.person_id`; imię i nazwisko
+są widoczne w podglądzie instalacji. Uczeń dołącza bez danych osobowych.
+
+Zaproszenie z rolą nauczyciela nada tę rolę przy dołączeniu przez API mobilne.
+Administrator przekazuje taki kod osobom, którym chce nadać uprawnienia nauczyciela.
+Zaproszenia są wielokrotnego użytku do upływu ważności. Wygaśnięcie kodu nie odbiera
+dostępu wcześniej dołączonym instalacjom. Aplikacja skanująca QR pozostaje do przygotowania;
+API można już sprawdzić ręcznie według [instrukcji](docs/api-urzadzen.md).
+
+Domyślną ważność nowych kodów ustaw w `.env`:
+
+```dotenv
+JOIN_CODE_TTL=24h
+```
+
+Obsługiwane są okresy od jednej sekundy, np. `30m`, `24h` lub `7d`. Po zmianie ustawienia
+uruchom `docker compose up -d --wait backend`, aby kontener otrzymał nową wartość.
+Zmiana dotyczy kolejnych kodów; zapisane terminy ważności już wygenerowanych kodów pozostają stałe.
+
+## Baza danych i IDE
+
+Po otwarciu głównego folderu w IntelliJ podłącz `backend/pom.xml` przez
+`Add as Maven Project`. W ustawieniach Maven wybierz `Use Maven Wrapper`, a jako JDK
+wersję 25. Wrapper korzysta z Maven 3.9.16; wersja 3.10.0 powodowała błąd importu
+`Guice/MissingImplementation: ArtifactHandlerManager`. Po zmianie wrappera kliknij
+`Reload All Maven Projects`.
+
+Jeśli lokalna Java na Windows odrzuca certyfikat repozytorium błędem `PKIX path building failed`,
+utwórz `backend/.mvn/jvm.config` z opcją:
+
+```text
+-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT
+```
+
+Maven będzie korzystać z certyfikatów zaufanych przez Windows. Ten plik jest lokalny,
+pomijany przez Git i wyłączony z kontekstu budowania Dockera, ponieważ opcja dotyczy Windows.
+W IntelliJ pozostaw pola `VM options for importer` i `Runner → VM Options` puste,
+aby IDE odczytało ustawienia z tego pliku.
+
+Do połączenia z PostgreSQL w IDE użyj hosta `localhost`, portu `POSTGRES_PORT`
+oraz nazwy bazy, użytkownika i hasła z `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`.
+Adres JDBC przy domyślnych wartościach: `jdbc:postgresql://localhost:5432/alarm`.
+
+Aby uruchomić backend z IDE, uruchom samą bazę:
+
+```powershell
+docker compose up -d --wait postgres
+```
+
+Spring uruchomiony w IDE nie wczytuje automatycznie pliku `.env`.
+W konfiguracji uruchomienia ustaw:
+
+- `DB_PASSWORD` — wartość `POSTGRES_PASSWORD`;
+- `APP_USER` i `APP_PASSWORD` — te same dane administratora co w `.env`;
+- `ADMIN_MFA_ENCRYPTION_KEY` — ten sam klucz co w `.env`.
+
+Przy zmienionych parametrach bazy ustaw też `DB_URL` (pełny adres JDBC) i `DB_USERNAME`.
+Jeśli kontener `backend` już działa, zatrzymaj go, aby zwolnić port aplikacji:
+
+```powershell
+docker compose stop backend
+```
+
+## Zatrzymywanie i diagnozowanie
+
+```powershell
+docker compose logs --tail=100 backend postgres
+docker compose down
+```
+
+`down` zachowuje dane w wolumenie `postgres_data`, montowanym pod `/var/lib/postgresql`.
+Zmiana `POSTGRES_PASSWORD` w `.env` nie zmienia hasła w już zainicjalizowanej bazie.
+W takiej sytuacji zmień hasło użytkownika przez SQL i dopasuj `.env` albo wróć do poprzedniego hasła.
+Przy konflikcie portów zmień odpowiedni port w `.env` i ponownie uruchom Compose.
+
+**`docker compose down -v` usuwa wolumen i wszystkie dane bazy.**
+Używaj go wyłącznie do świadomego wyzerowania zbędnej bazy lokalnej.
+
+Podczas pracy wyłącznie na lokalnej bazie testowej zmiany schematu wprowadzamy
+do migracji tworzącej daną tabelę. Po zmianie wykonanej wcześniej migracji odtwarzamy
+bazę od początku, aby Flyway zastosował spójny zestaw plików:
+
+```powershell
+docker compose down -v
+docker compose up --build -d --wait
+```
+
+Reset usuwa szkoły, kody i konfigurację Authenticatora z bazy; logowanie wymaga ponownego
+skonfigurowania 2FA. Plik `.env` pozostaje konfiguracją aplikacji.
+Przed przejściem na bazę z danymi, które mają być zachowane, nowe zmiany schematu
+będą dodawane jako kolejne migracje.
+
+## Odzyskanie dostępu po utracie Authenticatora
+
+Reset wykonuje właściciel serwera bezpośrednio w bazie. Najpierw zatrzymaj wszystkie
+instancje backendu, aby zakończyć istniejące sesje. Dla domyślnych parametrów bazy:
+
+```powershell
+docker compose stop backend
+docker compose exec postgres psql -U alarm -d alarm
+```
+
+W sesji SQL usuń konfigurację wyłącznie wskazanego administratora. Poniżej `developer`
+zastąp dokładną wartością `APP_USER`; przy innych ustawieniach dopasuj też nazwę bazy
+i użytkownika w poleceniu powyżej.
+
+```sql
+DELETE FROM system_admin_mfa WHERE username = 'developer';
+\q
+```
+
+```powershell
+docker compose start backend
+```
+
+Następne logowanie nadal wymaga hasła i ponownego skonfigurowania Authenticatora.
+Nie usuwaj całej tabeli ani rekordów innych administratorów. Zmiana `APP_PASSWORD`
+nie resetuje zapisanej konfiguracji MFA.
+
+## Opcjonalne uruchomienie z HTTPS
+
+Na przygotowanym serwerze nakładka `compose.server.yaml` dodaje Caddy i usuwa publikację
+portów backendu oraz PostgreSQL. Wymaga Compose obsługującego znacznik `!reset`.
+Ustaw w `.env` własne `APP_DOMAIN`, `ACME_EMAIL` i silne hasła.
+DNS domeny musi wskazywać serwer, a porty TCP 80/443 muszą być dostępne z internetu;
+UDP 443 służy HTTP/3. Caddy korzysta z `infra/caddy/Caddyfile`.
+
+```powershell
+docker compose -f compose.yaml -f compose.server.yaml up --build -d --wait
+```
+
+Panel będzie dostępny przez `https://<APP_DOMAIN>/admin`; Caddy obsłuży certyfikat HTTPS.
+W nakładce backend używa `SERVER_FORWARD_HEADERS_STRATEGY=framework` dla adresów za proxy.
+Caddy usuwa wejściowe `Forwarded` i `X-Forwarded-Prefix`, a nagłówki `X-Forwarded-*`
+określające adres klienta generuje sam. Backend powinien być osiągalny tylko przez to proxy.
+Nakładka ustawia także `ADMIN_COOKIE_SECURE=true`, dzięki czemu ciasteczko sesji jest
+przesyłane wyłącznie przez HTTPS. Lokalnie pozostaw tę opcję wyłączoną, jeśli używasz HTTP.
+Ciasteczko sesji ma również `HttpOnly` i `SameSite=Strict`. Dostęp poza komputerem lokalnym
+powinien korzystać z HTTPS; nie publikuj bezpośrednio portów PostgreSQL ani backendu.
+
+## Konfiguracja działania
+
+Ustawienia wdrożenia znajdują się w `.env`; dostępne zmienne i ich domyślne wartości
+opisuje `.env.example`. Istniejący `.env` można uzupełniać pojedynczymi ustawieniami.
+Przy braku nowych zmiennych aplikacja zachowuje dotychczasowe wartości domyślne.
+
+| Zmienne | Znaczenie |
+|---|---|
+| `ADMIN_DISPLAY_ZONE` | Strefa czasowa dat w panelu, domyślnie `Europe/Warsaw`. |
+| `ADMIN_SESSION_TIMEOUT` | Czas bezczynności sesji administratora, domyślnie `20m`. |
+| `ADMIN_MFA_ISSUER` | Nazwa konta wystawcy w nowych kodach QR Authenticatora, domyślnie `AlarmSystem`. |
+| `ADMIN_MFA_ENROLLMENT_TTL`, `ADMIN_MFA_VERIFICATION_TTL` | Ważność konfiguracji MFA (`10m`) i maksymalny czas od potwierdzenia MFA (`12h`). |
+| `ADMIN_ATTEMPT_WINDOW`, `ADMIN_PASSWORD_IP_LIMIT`, `ADMIN_PASSWORD_PAIR_LIMIT`, `ADMIN_PASSWORD_ACCOUNT_LIMIT`, `ADMIN_MFA_ATTEMPT_LIMIT` | Okno i limity prób logowania: `5m`, odpowiednio `20`, `10`, `30`, `5` prób. |
+| `DEVICE_JOIN_ATTEMPT_WINDOW`, `DEVICE_JOIN_MAX_ATTEMPTS` | Okno i limit dołączania instalacji z jednego adresu IP, domyślnie `1m` i `60` prób. |
+| `ADMIN_ATTEMPT_MAX_BUCKETS`, `DEVICE_JOIN_ATTEMPT_MAX_BUCKETS` | Maksymalna liczba śledzonych kluczy limitera, domyślnie `4096`. |
+| `BACKEND_MEMORY_LIMIT`, `BACKEND_JAVA_TOOL_OPTIONS` | Limit pamięci kontenera i opcje JVM. |
+
+Limity prób są przechowywane w pamięci każdej instancji backendu i zerują się po jej restarcie.
+Wiele instancji wymaga wspólnego limitera, jeżeli limit ma obowiązywać dla całego wdrożenia.
+Po zmianie ustawień uruchom `docker compose up -d --wait backend`.
+Parametry protokołów i kryptografii, identyfikatory ról oraz katalog tabel pozostają stałymi kodu.
+
+## Testy
+
+Testy wymagają JDK 25. Testy integracyjne używają profilu `test` i zmiennych
+`TEST_DB_URL`, `TEST_DB_USERNAME`, `TEST_DB_PASSWORD`. Domyślny adres to
+`jdbc:postgresql://localhost:5432/alarm_test`; testy nie korzystają z `DB_URL` ani `DB_PASSWORD`.
+Przed migracjami sprawdzają, czy nazwa bazy zawiera osobny człon `test`,
+np. `alarm_test` lub `alarm_test_review` (oddzielony `_` albo `-`).
+
+Przykład z osobnym, tymczasowym kontenerem PostgreSQL:
+
+```powershell
+docker run --detach --rm --name alarm-tests `
+  -e POSTGRES_DB=alarm_test -e POSTGRES_USER=alarm_test `
+  -e POSTGRES_PASSWORD=test-only-db-password `
+  -p 127.0.0.1:55432:5432 postgres:18-alpine
+docker exec alarm-tests pg_isready -U alarm_test -d alarm_test
+```
+
+Po uzyskaniu komunikatu `accepting connections` uruchom:
+
+```powershell
+$env:TEST_DB_URL = 'jdbc:postgresql://localhost:55432/alarm_test'
+$env:TEST_DB_USERNAME = 'alarm_test'
+$env:TEST_DB_PASSWORD = 'test-only-db-password'
+Push-Location backend
+try { .\mvnw.cmd -B -ntp test } finally { Pop-Location }
+docker stop alarm-tests
+```
+
+Zatrzymanie tego kontenera usuwa jego testową bazę. Aby uruchomić tylko testy jednostkowe
+bez PostgreSQL, użyj w katalogu `backend` polecenia
+`.\mvnw.cmd -B -ntp '-Dtest=*Test' test`.

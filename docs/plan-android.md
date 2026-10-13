@@ -1,0 +1,79 @@
+# Plan następnych kroków — Android
+
+Teraz budujemy wersję na Androida i sprawdzamy ją na Twoim telefonie. iOS wraca do zakresu po uruchomieniu Androida. Proponowany Flutter pozwoli wykorzystać wspólny interfejs i logikę przy późniejszej wersji na iPhone’a; integracje systemowe nadal wymagają pracy dla każdej platformy.
+
+Gotowe są: panel właściciela systemu z hasłem i 2FA, tworzenie szkół i QR, podgląd tabel, API dołączania instalacji, migracje PostgreSQL oraz Docker z konfiguracją Caddy. Brakuje aplikacji mobilnej, API alarmów i procesu wysyłającego powiadomienia.
+
+Równolegle z pierwszym krokiem trzeba rozstrzygnąć kanał push na Androidzie. Google zabrania używania FCM do alarmów zagrożenia i innych zastosowań, których awaria może skutkować obrażeniami lub śmiercią. Wybór dostawcy i potwierdzenie dopuszczalności tego zastosowania poprzedzają implementację rzeczywistej wysyłki. Nie blokuje to QR ani dołączania do szkoły. [Dokumentacja FCM](https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-priority#life_critical_use_cases).
+
+1. **QR szkoły i API dołączania.**
+
+   **Zaimplementowane.** W panelu administrator wybiera szkołę i rolę (`STUDENT` lub `TEACHER`), a następnie generuje kod i QR z terminem ważności. Domyślny czas ustawia `JOIN_CODE_TTL` w `.env`. `POST /api/devices/join` sprawdza kod i zapisuje instalację w `devices` z rolą odczytaną z zaproszenia w bazie. Telefon otrzymuje prywatny token tylko przy rejestracji; baza przechowuje jego hash. `GET /api/devices/me` odczytuje aktualne przypisanie instalacji. Są limity prób dołączania i osobne uwierzytelnianie telefonu, niezależne od sesji panelu. [Kontrakt API](api-urzadzen.md).
+
+   Gotowe, gdy prawidłowy kod tworzy instalację w odpowiedniej szkole, a błędny lub wygasły kod jest odrzucany.
+
+   Join nauczyciela wymaga dodatkowo imienia i nazwiska;
+   osoba i instalacja są zapisywane w jednej transakcji. Na tym etapie zakładamy rejestrację
+   nauczycieli w obecności administratora i ufamy podanym danym. Walidacja sprawdza format
+   danych, a nie tożsamość. Uczniowie dołączają bez danych osobowych.
+
+2. **Mała aplikacja Flutter na Twoim Androidzie.**
+
+   Przygotowujemy środowisko, APK i ekran skanowania QR lub ręcznego wpisania kodu. Po dołączeniu aplikacja pokazuje szkołę i status połączenia z API. Token zapisujemy w bezpiecznym magazynie urządzenia; użytkownik nie tworzy loginu ani hasła.
+
+   Formularz dołączenia nauczyciela zawiera imię, nazwisko oraz checkbox „Potwierdzam
+   poprawność podanych danych”. Przycisk „Dołącz” jest dostępny po uzupełnieniu poprawnych
+   danych i zaznaczeniu checkboxa. Potwierdzenie pozostaje lokalnym stanem UI: nie jest
+   wysyłane do API ani zapisywane w bazie. Backend nadal wymaga i waliduje imię oraz
+   nazwisko dla kodu nauczyciela. Ten formularz jest do wdrożenia wraz z aplikacją mobilną.
+
+   Gotowe, gdy skanujesz QR telefonem, widzisz swoją szkołę i odpowiadający jej rekord `devices` w panelu. [Przygotowanie Androida dla Fluttera](https://docs.flutter.dev/platform-integration/android/setup).
+
+3. **Serwer testowy z trwałym adresem HTTPS.**
+
+   Wybieramy małą VM w Polsce oraz domenę lub adres umożliwiający poprawny HTTPS. Uruchamiamy przygotowany Docker Compose: backend, PostgreSQL i Caddy. Telefon korzysta z jednego adresu także poza domową siecią. Serwer testowy wdrażamy przed zdalnymi testami push; dostawcę, koszt i domenę ustalamy w zadaniu wdrożenia.
+
+   Gotowe, gdy dołączenie działa z telefonu przez internet i HTTPS, a baza nie jest publicznie dostępna.
+
+4. **Rejestracja push i indywidualny test powiadomienia.**
+
+   Po rozstrzygnięciu kanału Android wdrażamy adapter dostawcy, rejestrowanie i aktualizowanie tokenu push oraz podstawowy worker outbox z ponowieniami i obsługą nieważnych tokenów. W aplikacji dodajemy wymagane uprawnienia, dźwięk i wibrację oraz zdalny test adresowany wyłącznie do tej instalacji. Użytkownik potwierdza rezultat testu.
+
+   Gotowe, gdy test dociera przy aplikacji zamkniętej i zablokowanym ekranie; sprawdzamy też brak internetu, brak uprawnień i ustawienia telefonu. Przyjęcie wysyłki przez dostawcę nie jest potwierdzeniem odbioru na telefonie.
+
+5. **Nauczyciele oraz start, odwołanie i ważność alarmów.**
+
+   W panelu dodajemy nadawanie i odbieranie uprawnień nauczyciela oraz konfigurację kategorii alarmów — obecnie ta tabela jest pusta. API sprawdza rolę i szkołę instalacji. Uruchomienie i odwołanie zapisują historię wraz z zadaniami outbox w jednej transakcji. Powtórzone żądanie nie tworzy kolejnego alarmu. Aplikacja odczytuje aktualny stan i historię, rozróżniając odwołanie od wygaśnięcia.
+
+   Gotowe, gdy nauczyciel uruchamia i odwołuje alarm dla swojej szkoły, uczeń otrzymuje osobne powiadomienia, a inna szkoła nie dostaje tych komunikatów.
+
+6. **Widgety, test całego przebiegu i pilotaż.**
+
+   Dodajemy widget ucznia ze stanem, godziną zdarzenia i ostatnią aktualizacją oraz widget nauczyciela z uruchamianiem i odwoływaniem. Natywną część Androida można pisać w Javie i połączyć z Flutterem. Zdarzenia dostają identyfikatory oraz kolejność, aby opóźniony komunikat nie przywrócił odwołanego alarmu. [Integracja Fluttera z kodem platformy](https://docs.flutter.dev/platform-integration/platform-channels).
+
+   Przebieg nauczyciel–uczeń sprawdzamy na dwóch instalacjach: Twój telefon i emulator wystarczą do części testów, a odbiór push i zachowanie widgetów potwierdzamy na fizycznych telefonach. Przed pilotażem przygotowujemy kopie bazy i klucza 2FA, sprawdzamy odtworzenie oraz monitorujemy dostępność API i zaległe zadania wysyłki.
+
+**Pierwszy kamień milowy:** QR w panelu → skan telefonem → instalacja przypisana do szkoły w bazie.
+
+**Drugi kamień milowy:** po wyborze dopuszczonego kanału push nauczyciel uruchamia alarm, a drugi telefon odbiera go przy zamkniętej aplikacji.
+
+Na etapie rozwoju uprawnieniami zarządza właściciel przez obecny panel globalny.
+Oryginalne wymagania dla iOS pozostają zapisane w `docs/wymagania.md`.
+
+## Do wdrożenia później: konta administratorów szkół
+
+Status: **do zrobienia**, przed produkcyjną obsługą wielu szkół.
+
+Obecny panel globalny jest panelem właściciela/twórcy systemu i zapewnia dostęp do wszystkich szkół oraz tabel.
+Administrator szkoły otrzyma osobne konto przypisane do jednej szkoły i dostęp wyłącznie do jej danych oraz operacji.
+Konto administratora szkoły będzie odrębne od roli `TEACHER` instalacji mobilnej.
+
+- Właściciel systemu tworzy konto administratora szkoły i przypisuje je do konkretnej szkoły.
+- Logowanie do panelu szkolnego wymaga hasła i 2FA, podobnie jak obecny panel globalny.
+- Administrator widzi dane swojej szkoły, jej kody dołączenia, instalacje, nauczycieli i historię alarmów.
+- W swojej szkole generuje kody QR, zatwierdza imienne przypisanie instalacji nauczycieli oraz nadaje i odbiera możliwość uruchamiania i odwoływania alarmów.
+- Dołączenie nauczyciela już wymaga imienia i nazwiska w jednym żądaniu. Obecnie rejestracja opiera się na zaufaniu w obecności administratora; formalne zatwierdzanie przypisania przez panel szkoły pozostaje do dodania.
+- Backend sprawdza przypisanie szkoły dla każdego odczytu i zapisu. Zmiana ID szkoły lub rekordu w żądaniu nie może dać dostępu do innej szkoły.
+- Panel szkolny nie udostępnia globalnego podglądu tabel, kont innych administratorów ani konfiguracji systemu.
+
+Kryterium gotowości: administrator szkoły A może zarządzać swoją szkołą, ale nie odczyta ani nie zmieni danych szkoły B również przez bezpośrednie żądania HTTP. Zatwierdzanie nauczycieli oraz rejestrowanie autorów alarmów muszą zachować powiązanie osoby, instalacji i szkoły.
