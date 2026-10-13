@@ -1,0 +1,11 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy backend:8080 {
+		header_up -Forwarded
+		header_up -X-Forwarded-Prefix
+	}
+}

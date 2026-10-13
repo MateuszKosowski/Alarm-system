@@ -1,0 +1,61 @@
+name: school-alarm
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alarm}
+      POSTGRES_USER: ${POSTGRES_USER:-alarm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  backend:
+    image: school-alarm/backend:local
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-alarm}
+      DB_USERNAME: ${POSTGRES_USER:-alarm}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      APP_USER: ${APP_USER:-developer}
+      APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in .env}
+      ADMIN_MFA_ENCRYPTION_KEY: ${ADMIN_MFA_ENCRYPTION_KEY:?Run scripts/initialize-local-env.ps1 to configure the MFA encryption key}
+      ADMIN_COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-false}
+      ADMIN_SESSION_TIMEOUT: ${ADMIN_SESSION_TIMEOUT:-20m}
+      ADMIN_DISPLAY_ZONE: ${ADMIN_DISPLAY_ZONE:-Europe/Warsaw}
+      ADMIN_MFA_ISSUER: ${ADMIN_MFA_ISSUER:-AlarmSystem}
+      ADMIN_MFA_ENROLLMENT_TTL: ${ADMIN_MFA_ENROLLMENT_TTL:-10m}
+      ADMIN_MFA_VERIFICATION_TTL: ${ADMIN_MFA_VERIFICATION_TTL:-12h}
+      ADMIN_ATTEMPT_WINDOW: ${ADMIN_ATTEMPT_WINDOW:-5m}
+      ADMIN_ATTEMPT_MAX_BUCKETS: ${ADMIN_ATTEMPT_MAX_BUCKETS:-4096}
+      ADMIN_PASSWORD_IP_LIMIT: ${ADMIN_PASSWORD_IP_LIMIT:-20}
+      ADMIN_PASSWORD_PAIR_LIMIT: ${ADMIN_PASSWORD_PAIR_LIMIT:-10}
+      ADMIN_PASSWORD_ACCOUNT_LIMIT: ${ADMIN_PASSWORD_ACCOUNT_LIMIT:-30}
+      ADMIN_MFA_ATTEMPT_LIMIT: ${ADMIN_MFA_ATTEMPT_LIMIT:-5}
+      DEVICE_JOIN_ATTEMPT_WINDOW: ${DEVICE_JOIN_ATTEMPT_WINDOW:-1m}
+      DEVICE_JOIN_MAX_ATTEMPTS: ${DEVICE_JOIN_MAX_ATTEMPTS:-60}
+      DEVICE_JOIN_ATTEMPT_MAX_BUCKETS: ${DEVICE_JOIN_ATTEMPT_MAX_BUCKETS:-4096}
+      JOIN_CODE_TTL: ${JOIN_CODE_TTL:-24h}
+      JAVA_TOOL_OPTIONS: "${BACKEND_JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError}"
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
+    stop_grace_period: 30s
+
+volumes:
+  postgres_data:
