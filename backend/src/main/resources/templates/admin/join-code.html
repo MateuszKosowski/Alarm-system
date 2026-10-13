@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('Kod dołączenia')}"></head>
+<body>
+<a class="skip-link" href="#main-content">Przejdź do treści</a>
+<div class="app-layout">
+    <aside th:replace="~{admin/fragments :: sidebar}"></aside>
+    <div class="main-area">
+        <header th:replace="~{admin/fragments :: topbar}"></header>
+        <main class="page" id="main-content">
+            <a class="back-link" th:href="@{/admin/join-codes}">← Wszystkie zaproszenia</a>
+            <div class="page-heading">
+                <div><p class="eyebrow">Dołączenie do szkoły</p><h1>Kod QR zaproszenia</h1><p class="page-description" th:text="${joinCode.schoolName}">Szkoła</p></div>
+                <span class="status-pill" th:classappend="${joinCode.expired} ? 'status-expired' : 'status-active'" th:text="${joinCode.expired} ? 'Wygasły' : 'Ważny'">Ważny</span>
+            </div>
+            <div class="notice notice-success" role="status" th:if="${success}" th:text="${success}">Zaproszenie zostało utworzone.</div>
+            <div class="notice notice-info" role="status" th:if="${joinCode.expired}">To zaproszenie wygasło. Utwórz nowy kod, aby umożliwić dołączenie do szkoły.</div>
+            <section class="card invitation-card" aria-labelledby="invitation-heading">
+                <div class="invitation-qr">
+                    <div class="join-qr-code" th:utext="${qrSvg}" role="img" aria-label="Kod QR zaproszenia do szkoły"></div>
+                    <a class="button button-secondary" th:href="@{/admin/join-codes/{id}/qr.svg(id=${joinCode.id})}">Pobierz kod QR</a>
+                </div>
+                <div class="invitation-details">
+                    <h2 id="invitation-heading">Zaproszenie do szkoły</h2>
+                    <p class="invitation-description">Zeskanuj QR w aplikacji AlarmSystem lub wpisz kod dołączenia.</p>
+                    <dl class="invitation-data">
+                        <div><dt>Szkoła</dt><dd th:text="${joinCode.schoolName}">Szkoła</dd></div>
+                        <div><dt>Rola</dt><dd th:text="${joinCode.roleName}">Uczeń</dd></div>
+                        <div><dt>Utworzono</dt><dd th:text="${joinCode.createdAt}">Data</dd></div>
+                        <div><dt>Ważny do</dt><dd th:text="${joinCode.expiresAt}">Data</dd></div>
+                    </dl>
+                    <div class="invitation-code"><span>Kod dołączenia</span><code th:text="${joinCode.code}">Kod</code><p>Zaznacz kod, aby go skopiować.</p></div>
+                    <p class="invitation-note">Ten kod pozwala dołączyć do wskazanej szkoły z powyższą rolą. Udostępniaj go tylko osobom, dla których przeznaczone jest zaproszenie.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>
