@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('Potwierdzenie logowania')}"></head>
+<body class="auth-page">
+<main class="auth-shell" th:classappend="${setup} ? 'auth-shell-wide' : ''">
+    <div class="auth-brand"><span class="brand-mark" aria-hidden="true">A</span><span><strong>AlarmSystem</strong><small>Panel systemu</small></span></div>
+    <section class="auth-card" aria-labelledby="mfa-heading">
+        <p class="eyebrow">Weryfikacja dwuetapowa</p>
+        <h1 id="mfa-heading" th:text="${setup} ? 'Połącz aplikację Authenticator' : 'Potwierdź logowanie'">Potwierdź logowanie</h1>
+        <p class="auth-description" th:if="${setup}">Zeskanuj kod QR aplikacją Google Authenticator, Microsoft Authenticator lub inną obsługującą kody jednorazowe.</p>
+        <p class="auth-description" th:unless="${setup}">Wpisz aktualny kod z aplikacji Authenticator dla swojego konta.</p>
+        <p class="auth-account">Konto: <strong th:text="${username}">Administrator</strong></p>
+        <div class="notice notice-error" role="alert" th:if="${error}" th:text="${error}">Sprawdź kod i spróbuj ponownie.</div>
+        <div class="mfa-layout" th:classappend="${setup} ? 'mfa-layout-setup' : ''">
+            <div class="mfa-enrollment" th:if="${setup}">
+                <div class="qr-code" th:utext="${qrSvg}" role="img" aria-label="Kod QR do skonfigurowania aplikacji Authenticator"></div>
+                <details class="manual-key"><summary>Dodaj konto ręcznie</summary><p>Jeśli nie możesz zeskanować QR, wybierz w aplikacji klucz konfiguracji i wpisz:</p><code th:text="${setupSecret}">Klucz konfiguracji</code><p>Typ kodu: oparty na czasie.</p></details>
+            </div>
+            <form class="auth-form mfa-form" th:action="@{/mfa}" method="post">
+                <div class="field"><label for="code">Kod z aplikacji</label><input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required autofocus aria-describedby="code-help"><p class="field-help" id="code-help">6 cyfr. Kod zmienia się co 30 sekund.</p></div>
+                <button class="button button-primary button-full" type="submit" th:text="${setup} ? 'Potwierdź i zapisz' : 'Otwórz panel'">Otwórz panel</button>
+                <p class="auth-note" th:if="${setup}">Zachowaj dostęp do aplikacji Authenticator. Jej kod będzie wymagany przy każdym logowaniu.</p>
+            </form>
+        </div>
+        <div class="auth-actions"><form th:action="@{/logout}" method="post"><button class="button button-quiet" type="submit">Wróć do logowania</button></form></div>
+    </section>
+    <p class="auth-footer">Panel administratora całego systemu</p>
+</main>
+</body>
+</html>

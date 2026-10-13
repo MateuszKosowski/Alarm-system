@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · AlarmSystem'">AlarmSystem</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/admin/static/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/admin/static/panel.css}">
+</head>
+<body>
+<aside class="sidebar" th:fragment="sidebar">
+    <a class="brand" th:href="@{/admin}">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span><strong>AlarmSystem</strong><small>Panel systemu</small></span>
+    </a>
+    <nav class="navigation" aria-label="Panel administracyjny">
+        <a class="nav-link" th:classappend="${selectedTable == 'dashboard'} ? 'is-active' : ''"
+           th:attr="aria-current=${selectedTable == 'dashboard'} ? 'page' : null" th:href="@{/admin}">
+            <span>Przegląd</span>
+        </a>
+        <div class="nav-label">Dane systemu</div>
+        <th:block th:each="entry : ${tables}"
+                  th:with="recordPath=${entry.slug == 'schools' ? '/admin/schools' : (entry.slug == 'school_join_codes' ? '/admin/join-codes' : '/admin/records/' + entry.slug)}">
+            <a class="nav-link"
+               th:classappend="${selectedTable == entry.slug} ? 'is-active' : ''"
+               th:attr="aria-current=${selectedTable == entry.slug} ? 'page' : null"
+               th:href="@{${recordPath}}">
+                <span th:text="${entry.label}">Tabela</span>
+                <span class="nav-count" th:text="${entry.rowCount}">0</span>
+            </a>
+        </th:block>
+    </nav>
+    <div class="sidebar-note">Administracja całym systemem</div>
+</aside>
+<header class="topbar" th:fragment="topbar">
+    <span class="topbar-label">Panel administratora</span>
+    <div class="account">
+        <span class="account-name" th:text="${currentUsername}">Administrator</span>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" class="button button-quiet">Wyloguj</button>
+        </form>
+    </div>
+</header>
+<footer class="pagination" th:fragment="pagination(basePath)">
+    <p class="pagination-info">
+        <span th:text="${totalRows}">0</span> rekordów
+        <span th:if="${totalRows > 0}"> · Strona <span th:text="${page + 1}">1</span> z <span th:text="${totalPages}">1</span></span>
+    </p>
+    <div class="pagination-actions" th:if="${totalPages > 1}">
+        <a class="button button-secondary" th:if="${page > 0}"
+           th:href="@{${basePath}(page=${page - 1},size=${size})}">Poprzednia</a>
+        <span class="button button-secondary is-disabled" th:if="${page == 0}" aria-disabled="true">Poprzednia</span>
+        <a class="button button-secondary" th:if="${page + 1 < totalPages}"
+           th:href="@{${basePath}(page=${page + 1},size=${size})}">Następna</a>
+        <span class="button button-secondary is-disabled" th:if="${page + 1 >= totalPages}" aria-disabled="true">Następna</span>
+    </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('Przegląd systemu')}"></head>
+<body>
+<a class="skip-link" href="#main-content">Przejdź do treści</a>
+<div class="app-layout">
+    <aside th:replace="~{admin/fragments :: sidebar}"></aside>
+    <div class="main-area">
+        <header th:replace="~{admin/fragments :: topbar}"></header>
+        <main class="page" id="main-content">
+            <div class="page-heading">
+                <div><p class="eyebrow">Administracja</p><h1>Przegląd systemu</h1><p class="page-description">Szkoły, urządzenia i historia alarmów w jednym miejscu.</p></div>
+                <a class="button button-primary" th:href="@{/admin/schools#new-school}">Dodaj szkołę <span aria-hidden="true">+</span></a>
+            </div>
+            <section class="metrics" aria-label="Stan systemu">
+                <article class="metric"><p>Szkoły</p><strong th:text="${totalSchools}">0</strong><span>Zarejestrowane w systemie</span></article>
+                <article class="metric"><p>Urządzenia</p><strong th:text="${totalDevices}">0</strong><span>Instalacje aplikacji</span></article>
+                <article class="metric"><p>Aktywne alarmy</p><strong th:text="${activeAlarms}">0</strong><span>Ważne i nieodwołane</span></article>
+                <article class="metric"><p>Oczekujące wysyłki</p><strong th:text="${pendingNotifications}">0</strong><span>Powiadomienia w kolejce</span></article>
+            </section>
+            <section class="section" aria-labelledby="records-heading">
+                <div class="section-heading"><h2 id="records-heading">Dane systemu</h2><span class="muted">Aktualne rekordy</span></div>
+                <div class="catalog">
+                    <article class="catalog-item" th:each="entry : ${tables}"
+                             th:with="recordPath=${entry.slug == 'schools' ? '/admin/schools' : (entry.slug == 'school_join_codes' ? '/admin/join-codes' : '/admin/records/' + entry.slug)}">
+                        <div class="catalog-main">
+                            <h3><a th:href="@{${recordPath}}" th:text="${entry.label}">Tabela</a></h3>
+                            <p th:text="${entry.description}">Opis danych.</p>
+                        </div>
+                        <span class="record-count"><strong th:text="${entry.rowCount}">0</strong><span>rekordów</span></span>
+                        <a class="catalog-link" th:href="@{${recordPath}}"
+                           th:attr="aria-label='Przeglądaj: ' + ${entry.label}">Otwórz <span aria-hidden="true">→</span></a>
+                    </article>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>
