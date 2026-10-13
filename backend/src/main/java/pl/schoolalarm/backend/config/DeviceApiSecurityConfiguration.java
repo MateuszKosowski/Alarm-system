@@ -1,0 +1,63 @@
+package pl.schoolalarm.backend.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+
+import pl.schoolalarm.backend.model.DeviceRecord;
+import pl.schoolalarm.backend.repository.DeviceRepository;
+import pl.schoolalarm.backend.security.DeviceApiErrorWriter;
+import pl.schoolalarm.backend.security.DeviceApiTokenFilter;
+import pl.schoolalarm.backend.security.DeviceApiTokenService;
+import pl.schoolalarm.backend.security.DeviceJoinAttemptFilter;
+import pl.schoolalarm.backend.security.DeviceJoinAttemptLimiter;
+import tools.jackson.databind.json.JsonMapper;
+
+@Configuration
+public class DeviceApiSecurityConfiguration {
+    @Bean
+    @Order(1)
+    SecurityFilterChain deviceApiSecurity(HttpSecurity http, DeviceRepository devices,
+            DeviceApiTokenService tokens, DeviceJoinAttemptLimiter limiter, JsonMapper json) throws Exception {
+        DeviceApiErrorWriter errors = new DeviceApiErrorWriter(json);
+        PathPatternRequestMatcher joinRequests = PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/devices/join");
+        http.securityMatcher("/api/**")
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(joinRequests).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/devices/me").access((authentication, context) -> {
+                            Authentication current = authentication.get();
+                            return new AuthorizationDecision(current != null && current.isAuthenticated()
+                                    && current.getPrincipal() instanceof DeviceRecord);
+                        })
+                        .anyRequest().denyAll())
+                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .rememberMe(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, exception) -> errors.unauthorized(response))
+                        .accessDeniedHandler((request, response, exception) -> errors.write(response, 403,
+                                "FORBIDDEN", "Brak uprawnień do tego zasobu.")))
+                .addFilterBefore(new DeviceJoinAttemptFilter(joinRequests, limiter, errors),
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new DeviceApiTokenFilter(joinRequests, tokens, devices, errors),
+                        DeviceJoinAttemptFilter.class);
+        return http.build();
+    }
+}
