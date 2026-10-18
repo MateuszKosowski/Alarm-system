@@ -2,7 +2,7 @@
 
 Teraz budujemy wersję na Androida i sprawdzamy ją na Twoim telefonie. iOS wraca do zakresu po uruchomieniu Androida. Proponowany Flutter pozwoli wykorzystać wspólny interfejs i logikę przy późniejszej wersji na iPhone’a; integracje systemowe nadal wymagają pracy dla każdej platformy.
 
-Gotowe są: panel właściciela systemu z hasłem i 2FA, tworzenie szkół i QR, podgląd tabel, API dołączania instalacji, migracje PostgreSQL oraz Docker z konfiguracją Caddy. Brakuje aplikacji mobilnej, API alarmów i procesu wysyłającego powiadomienia.
+Gotowe są: panel właściciela systemu z hasłem i 2FA, tworzenie szkół i QR, podgląd tabel, API dołączania instalacji, migracje PostgreSQL oraz Docker z konfiguracją Caddy. Jest lokalna aplikacja mobilna; brakuje jej integracji z API, API alarmów i procesu wysyłającego powiadomienia.
 
 Równolegle z pierwszym krokiem trzeba rozstrzygnąć kanał push na Androidzie. Google zabrania używania FCM do alarmów zagrożenia i innych zastosowań, których awaria może skutkować obrażeniami lub śmiercią. Wybór dostawcy i potwierdzenie dopuszczalności tego zastosowania poprzedzają implementację rzeczywistej wysyłki. Nie blokuje to QR ani dołączania do szkoły. [Dokumentacja FCM](https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-priority#life_critical_use_cases).
 
@@ -18,6 +18,17 @@ Równolegle z pierwszym krokiem trzeba rozstrzygnąć kanał push na Androidzie.
    danych, a nie tożsamość. Uczniowie dołączają bez danych osobowych.
 
 2. **Mała aplikacja Flutter na Twoim Androidzie.**
+
+   **W trakcie.** Jest lokalny prototyp w `mobile`: ekran powitalny, rzeczywisty skaner QR,
+   ręczne wpisanie kodu, obsługa uprawnienia aparatu oraz formularz nauczyciela z walidacją
+   i checkboxem. Dwa jawne zaproszenia demonstracyjne pozwalają przejść całą ścieżkę UI.
+   Dowolny inny kod o poprawnym formacie kończy się informacją o konieczności weryfikacji;
+   aplikacja nie zgaduje szkoły ani roli. Nie ma jeszcze wywołań API, tokenów instalacji
+   ani odbioru push. Lokalne dołączenie jest już zapisywane na telefonie: po restarcie
+   otwiera się **Twoja szkoła**, a opuszczenie wymaga potwierdzenia po 5 sekundach.
+   Jest automatyczna ocena konfiguracji zgód powiadomień,
+   dostępu DND i lokalny test z rzeczywistym powiadomieniem Androida, dźwiękiem alarmowym
+   oraz wibracją. Nie potwierdza on odbioru z serwera. Szczegóły: [aplikacja mobilna](../mobile/README.md).
 
    Przygotowujemy środowisko, APK i ekran skanowania QR lub ręcznego wpisania kodu. Po dołączeniu aplikacja pokazuje szkołę i status połączenia z API. Token zapisujemy w bezpiecznym magazynie urządzenia; użytkownik nie tworzy loginu ani hasła.
 
@@ -37,7 +48,7 @@ Równolegle z pierwszym krokiem trzeba rozstrzygnąć kanał push na Androidzie.
 
 4. **Rejestracja push i indywidualny test powiadomienia.**
 
-   Po rozstrzygnięciu kanału Android wdrażamy adapter dostawcy, rejestrowanie i aktualizowanie tokenu push oraz podstawowy worker outbox z ponowieniami i obsługą nieważnych tokenów. W aplikacji dodajemy wymagane uprawnienia, dźwięk i wibrację oraz zdalny test adresowany wyłącznie do tej instalacji. Użytkownik potwierdza rezultat testu.
+   Po rozstrzygnięciu kanału Android wdrażamy adapter dostawcy, rejestrowanie i aktualizowanie tokenu push oraz podstawowy worker outbox z ponowieniami i obsługą nieważnych tokenów. W aplikacji dodajemy zdalny test adresowany wyłącznie do tej instalacji. Aktualny lokalny ekran automatycznie ocenia konfigurację na podstawie ustawień Androida; opcjonalny test pozwala sprawdzić dźwięk i wibracje. Sam status konfiguracji nie potwierdza odebrania zdalnego powiadomienia.
 
    Gotowe, gdy test dociera przy aplikacji zamkniętej i zablokowanym ekranie; sprawdzamy też brak internetu, brak uprawnień i ustawienia telefonu. Przyjęcie wysyłki przez dostawcę nie jest potwierdzeniem odbioru na telefonie.
 

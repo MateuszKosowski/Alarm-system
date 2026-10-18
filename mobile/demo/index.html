@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlarmSystem — kody demonstracyjne</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #122c35; background: #eef4f3; }
+    body { margin: 0 auto; max-width: 1060px; padding: 40px 24px; }
+    h1 { margin-bottom: 12px; font-size: clamp(1.8rem, 4vw, 2.5rem); }
+    p { line-height: 1.6; }
+    .notice { border-left: 5px solid #b75b12; background: #fff3df; padding: 16px 20px; border-radius: 8px; }
+    .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; margin-top: 28px; }
+    article { padding: 24px; background: white; border: 1px solid #d0dedd; border-radius: 20px; text-align: center; }
+    h2 { margin: 0 0 4px; }
+    img { display: block; width: min(100%, 320px); height: auto; margin: 16px auto; }
+    code { display: block; padding: 14px; background: #eef4f3; border-radius: 8px; overflow-wrap: anywhere; user-select: all; line-height: 1.6; }
+    small { display: block; margin-top: 12px; color: #536c70; }
+    @media print { body { padding: 0; background: white; } article { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>AlarmSystem · test dołączenia</h1>
+  <p>Otwórz tę stronę na komputerze. W aplikacji wybierz skanowanie QR i skieruj aparat telefonu na jeden z kodów.</p>
+  <p class="notice"><strong>Wyłącznie demonstracja lokalna.</strong> Te publiczne kody dotyczą fikcyjnej szkoły. Aplikacja nie łączy się z serwerem, nie rejestruje urządzenia w szkole i nie odbiera alarmów. Stan demonstracji znika po ponownym uruchomieniu aplikacji.</p>
+  <div class="codes">
+    <article>
+      <h2>Uczeń</h2>
+      <p>Szkoła demonstracyjna</p>
+      <img src="student.svg" alt="Demonstracyjny kod QR dla ucznia" width="320" height="320">
+      <code>AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8</code>
+      <small>Możesz również skopiować kod i wpisać go ręcznie w aplikacji.</small>
+    </article>
+    <article>
+      <h2>Nauczyciel</h2>
+      <p>Szkoła demonstracyjna</p>
+      <img src="teacher.svg" alt="Demonstracyjny kod QR dla nauczyciela" width="320" height="320">
+      <code>ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8</code>
+      <small>Ten kod pozwala przetestować formularz imienia i nazwiska.</small>
+    </article>
+  </div>
+  <p>Kody z prawdziwego panelu administratora wymagają połączenia z backendem. Ich szkoły i roli nie da się odczytać z samego QR, więc ta demonstracja nie może ich zweryfikować.</p>
+</body>
+</html>

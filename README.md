@@ -3,8 +3,12 @@
 Backend w Java 25 i Spring Boot 4.1.1, budowany przez Maven Wrapper 3.9.16
 i uruchamiany z PostgreSQL 18 przez Docker Compose.
 Panel administratora całego systemu jest webową aplikacją Thymeleaf: pozwala tworzyć szkoły,
-generować kody QR dołączenia i przeglądać rekordy bazy. Aplikacje mobilne oraz uruchamianie, odwoływanie i rozsyłanie
-alarmów nie są jeszcze zaimplementowane.
+generować kody QR dołączenia i przeglądać rekordy bazy. W katalogu `mobile` jest pierwsza aplikacja
+Flutter na Androida: skanowanie QR, ręczne wpisanie kodu, zapamiętanie lokalnego dołączenia
+ucznia lub nauczyciela i domyślny ekran **Twoja szkoła**. Opuszczenie szkoły wymaga
+potwierdzenia po 5 sekundach. Dostępna jest automatyczna ocena ustawień powiadomień i lokalne powiadomienie testowe
+z dźwiękiem oraz wibracją. Nie jest jeszcze połączona z API. Uruchamianie,
+odwoływanie i rozsyłanie alarmów szkolnych pozostają do zaimplementowania.
 
 API pozwala już zarejestrować instalację telefonu kodem dołączenia i odczytać jej
 szkołę oraz rolę. Nauczyciel podaje też imię i nazwisko;
@@ -13,6 +17,10 @@ w obecności administratora. Kontrakt i przykłady opisuje [API urządzeń](docs
 
 Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
 [plan Androida](docs/plan-android.md).
+
+Instrukcję uruchomienia aplikacji, podział kodu i przykładowe QR opisuje
+[README aplikacji mobilnej](mobile/README.md). [Kody do lokalnych prób](mobile/demo/index.html)
+można otworzyć w przeglądarce na komputerze i zeskanować telefonem.
 
 ## Struktura kodu
 
