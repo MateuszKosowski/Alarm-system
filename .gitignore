@@ -5,3 +5,15 @@
 .vscode/
 .DS_Store
 **/target/
+
+# Private signing keys, certificates and local credentials.
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+*service-account*.json
+*.log

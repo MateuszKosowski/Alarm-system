@@ -4,17 +4,22 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../controller/notification_setup_controller.dart';
+import '../controller/push_connection_controller.dart';
 import '../model/notification_settings.dart';
 import '../widgets/onboarding_layout.dart';
+import '../widgets/push_setup_section.dart';
+import '../widgets/setup_status_line.dart';
 
 class NotificationSetupScreen extends StatefulWidget {
   const NotificationSetupScreen({
     super.key,
     required this.controller,
+    this.pushController,
     this.onBack,
   });
 
   final NotificationSetupController controller;
+  final PushConnectionController? pushController;
   final VoidCallback? onBack;
 
   @override
@@ -31,13 +36,27 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _controller.refresh();
+      if (mounted) unawaited(_refreshSettings());
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _controller.refresh();
+    if (state == AppLifecycleState.resumed) unawaited(_refreshSettings());
+  }
+
+  Future<void> _refreshSettings() async {
+    await Future.wait<void>([
+      _controller.refresh(),
+      if (widget.pushController != null) widget.pushController!.refresh(),
+    ]);
+  }
+
+  Future<void> _requestPermission() async {
+    await _controller.requestPermission();
+    // A permission popup need not produce a resume callback on every phone.
+    // Read the receiver's permission snapshot after the explicit request too.
+    if (mounted) await widget.pushController?.refresh();
   }
 
   @override
@@ -76,10 +95,14 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
+    animation: Listenable.merge([
+      _controller,
+      if (widget.pushController != null) widget.pushController!,
+    ]),
     builder: (context, _) {
       final settings = _controller.settings;
-      final available = settings?.supported == true && !_controller.busy;
+      final busy = _controller.busy || widget.pushController?.busy == true;
+      final available = settings?.supported == true && !busy;
       final ready = _controller.configured;
 
       return OnboardingLayout(
@@ -90,12 +113,12 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
             const StepLabel(text: 'Konfiguracja telefonu'),
             const SizedBox(height: 12),
             Text(
-              'Sprawdź\nsygnalizację alarmu',
+              'Powiadomienia i uprawnienia',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 14),
             const Text(
-              'Nadaj wymagane zgody i ustaw sygnalizację alarmów. '
+              'Ustaw zgody, sygnalizację alarmów i odbiór w tle. '
               'Stan konfiguracji odczytujemy z ustawień Androida. '
               'Możesz też uruchomić test, aby sprawdzić sygnał na telefonie.',
               style: TextStyle(
@@ -123,7 +146,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
             ],
             SizedBox(
               height: 24,
-              child: _controller.busy
+              child: busy
                   ? const Center(child: LinearProgressIndicator())
                   : null,
             ),
@@ -131,7 +154,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
               title: '1. Powiadomienia',
               icon: Icons.notifications_active_outlined,
               children: [
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Powiadomienia aplikacji',
                   value: _stateLabel(settings, settings?.notificationsEnabled),
                   enabled: settings?.notificationsEnabled,
@@ -147,7 +170,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                   ActionButton(
                     key: const Key('notification-permission-button'),
                     label: 'Włącz powiadomienia',
-                    onPressed: available ? _controller.requestPermission : null,
+                    onPressed: available ? _requestPermission : null,
                   ),
                 ],
               ],
@@ -157,7 +180,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
               title: '2. Nie przeszkadzać',
               icon: Icons.do_not_disturb_on_outlined,
               children: [
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Dostęp do ustawień „Nie przeszkadzać”',
                   value: settings == null
                       ? 'Sprawdzanie…'
@@ -167,7 +190,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                   enabled: settings?.policyAccessGranted,
                 ),
                 const SizedBox(height: 10),
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Omijanie „Nie przeszkadzać” dla alarmów',
                   value: _stateLabel(settings, settings?.channelBypassesDnd),
                   enabled: settings?.channelBypassesDnd,
@@ -224,23 +247,32 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
               ],
             ),
             const SizedBox(height: 18),
+            if (widget.pushController != null) ...[
+              PushSetupSection(
+                controller: widget.pushController!,
+                controlsEnabled: !_controller.busy,
+              ),
+              const SizedBox(height: 18),
+            ],
             _SetupCard(
-              title: '3. Dźwięk i wibracje',
+              title: widget.pushController == null
+                  ? '3. Dźwięk i wibracje'
+                  : '4. Dźwięk i wibracje',
               icon: Icons.volume_up_outlined,
               children: [
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Alarmy aplikacji',
                   value: _stateLabel(settings, settings?.channelEnabled),
                   enabled: settings?.channelEnabled,
                 ),
                 const SizedBox(height: 10),
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Dźwięk',
                   value: _stateLabel(settings, settings?.soundEnabled),
                   enabled: settings?.soundEnabled,
                 ),
                 const SizedBox(height: 10),
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Wibracje',
                   value: settings != null && !settings.hasVibrator
                       ? 'Telefon nie obsługuje wibracji'
@@ -250,7 +282,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                       : settings.hasVibrator && settings.vibrationEnabled,
                 ),
                 const SizedBox(height: 10),
-                _StatusLine(
+                SetupStatusLine(
                   label: 'Głośność alarmów',
                   value: settings == null || settings.alarmVolumeMax == 0
                       ? 'Nieustalona'
@@ -296,7 +328,9 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
             ),
             const SizedBox(height: 18),
             _SetupCard(
-              title: '4. Alarm testowy',
+              title: widget.pushController == null
+                  ? '4. Alarm testowy'
+                  : '5. Alarm testowy',
               icon: Icons.campaign_outlined,
               children: [
                 const Text(
@@ -326,7 +360,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                       ? 'Powtórz alarm testowy'
                       : 'Uruchom alarm testowy',
                   icon: Icons.play_arrow_rounded,
-                  onPressed: ready && !_controller.busy ? _confirmTest : null,
+                  onPressed: ready && !busy ? _confirmTest : null,
                 ),
                 if (_controller.testSent) ...[
                   const SizedBox(height: 10),
@@ -349,10 +383,17 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                   'przy zamkniętej aplikacji. Ograniczenia systemowe i '
                   'ustawienia telefonu nadal mają znaczenie.',
             ),
+            if (widget.pushController != null) ...[
+              const SizedBox(height: 18),
+              PushDiagnosticsSection(
+                controller: widget.pushController!,
+                controlsEnabled: !_controller.busy,
+              ),
+            ],
             const SizedBox(height: 18),
             TextButton.icon(
               key: const Key('notification-refresh-button'),
-              onPressed: _controller.busy ? null : _controller.refresh,
+              onPressed: busy ? null : _refreshSettings,
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Sprawdź ustawienia ponownie'),
             ),
@@ -394,50 +435,5 @@ class _SetupCard extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({
-    required this.label,
-    required this.value,
-    required this.enabled,
-  });
-
-  final String label;
-  final String value;
-  final bool? enabled;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.only(top: 3),
-        child: Icon(
-          enabled == null
-              ? Icons.more_horiz_rounded
-              : enabled!
-              ? Icons.check_circle_outline_rounded
-              : Icons.radio_button_unchecked_rounded,
-          color: enabled == true ? AppColors.teal : AppColors.muted,
-          size: 20,
-        ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: '$label: '),
-              TextSpan(
-                text: value,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ],
   );
 }

@@ -7,7 +7,12 @@ generować kody QR dołączenia i przeglądać rekordy bazy. W katalogu `mobile`
 Flutter na Androida: skanowanie QR, ręczne wpisanie kodu, zapamiętanie lokalnego dołączenia
 ucznia lub nauczyciela i domyślny ekran **Twoja szkoła**. Opuszczenie szkoły wymaga
 potwierdzenia po 5 sekundach. Dostępna jest automatyczna ocena ustawień powiadomień i lokalne powiadomienie testowe
-z dźwiękiem oraz wibracją. Nie jest jeszcze połączona z API. Uruchamianie,
+z dźwiękiem oraz wibracją, a także test odbioru Pushy przez internet.
+Wszystkie zgody, sygnalizacja i praca w tle są dostępne we wspólnym widoku
+**Powiadomienia i uprawnienia**, otwieranym przyciskiem **Otwórz ustawienia**.
+Instrukcja od założenia konta do pierwszej wysyłki:
+[test Pushy na Androidzie](docs/pushy-test-android.md).
+Nie jest jeszcze połączona z API. Uruchamianie,
 odwoływanie i rozsyłanie alarmów szkolnych pozostają do zaimplementowania.
 
 API pozwala już zarejestrować instalację telefonu kodem dołączenia i odczytać jej

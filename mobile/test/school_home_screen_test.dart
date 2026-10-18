@@ -58,7 +58,7 @@ void main() {
     expect(find.text('Nauczyciel'), findsOneWidget);
     expect(find.text('Anna Kowalska'), findsOneWidget);
     expect(find.text('Powiadomienia i dźwięk skonfigurowane'), findsOneWidget);
-    expect(find.text('Sprawdź ustawienia i dźwięk'), findsOneWidget);
+    expect(find.text('Otwórz ustawienia'), findsOneWidget);
     expect(find.text('Połączenie ze szkołą nieaktywne'), findsOneWidget);
   });
 

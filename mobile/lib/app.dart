@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'config/app_theme.dart';
 import 'controller/onboarding_controller.dart';
 import 'controller/notification_setup_controller.dart';
+import 'controller/push_connection_controller.dart';
 import 'model/school_membership.dart';
 import 'repository/demo_invitation_repository.dart';
 import 'repository/invitation_repository.dart';
@@ -20,6 +21,7 @@ import 'screens/school_home_screen.dart';
 import 'screens/restoring_membership_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'service/notification_service.dart';
+import 'service/push_notification_service.dart';
 import 'widgets/demo_invitation_sheet.dart';
 import 'widgets/leave_school_dialog.dart';
 
@@ -30,12 +32,14 @@ class AlarmSystemApp extends StatelessWidget {
     this.scannerBuilder,
     this.notificationService,
     this.membershipRepository,
+    this.pushNotificationService,
   });
 
   final InvitationRepository? invitationRepository;
   final WidgetBuilder? scannerBuilder;
   final NotificationService? notificationService;
   final MembershipRepository? membershipRepository;
+  final PushNotificationService? pushNotificationService;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -52,6 +56,8 @@ class AlarmSystemApp extends StatelessWidget {
           notificationService ?? const AndroidNotificationService(),
       membershipRepository:
           membershipRepository ?? SharedPreferencesMembershipRepository(),
+      pushNotificationService:
+          pushNotificationService ?? const AndroidPushNotificationService(),
     ),
   );
 }
@@ -61,6 +67,7 @@ class _OnboardingHome extends StatefulWidget {
     required this.repository,
     required this.notificationService,
     required this.membershipRepository,
+    required this.pushNotificationService,
     this.scannerBuilder,
   });
 
@@ -68,6 +75,7 @@ class _OnboardingHome extends StatefulWidget {
   final WidgetBuilder? scannerBuilder;
   final NotificationService notificationService;
   final MembershipRepository membershipRepository;
+  final PushNotificationService pushNotificationService;
 
   @override
   State<_OnboardingHome> createState() => _OnboardingHomeState();
@@ -82,8 +90,15 @@ class _OnboardingHomeState extends State<_OnboardingHome>
   late final _notifications = NotificationSetupController(
     widget.notificationService,
   );
-  late final _stateChanges = Listenable.merge([_controller, _notifications]);
+  late final _push = PushConnectionController(widget.pushNotificationService);
+  late final _stateChanges = Listenable.merge([
+    _controller,
+    _notifications,
+    _push,
+  ]);
   bool _routeOpen = false;
+  bool _leavingSchool = false;
+  String? _leaveError;
 
   @override
   void initState() {
@@ -96,6 +111,7 @@ class _OnboardingHomeState extends State<_OnboardingHome>
     await _controller.restore();
     if (mounted && _controller.stage == OnboardingStage.joined) {
       await _notifications.refresh();
+      if (mounted) await _push.refresh();
     }
   }
 
@@ -105,6 +121,7 @@ class _OnboardingHomeState extends State<_OnboardingHome>
         _controller.stage == OnboardingStage.joined &&
         !_routeOpen) {
       unawaited(_notifications.refresh());
+      unawaited(_push.refresh());
     }
   }
 
@@ -113,6 +130,7 @@ class _OnboardingHomeState extends State<_OnboardingHome>
     WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     _notifications.dispose();
+    _push.dispose();
     super.dispose();
   }
 
@@ -156,11 +174,35 @@ class _OnboardingHomeState extends State<_OnboardingHome>
     _routeOpen = true;
     try {
       final confirmed = await showLeaveSchoolDialog(context);
-      if (mounted && confirmed && await _controller.leaveSchool()) {
-        _notifications.reset();
+      if (!mounted || !confirmed) return;
+      setState(() {
+        _leavingSchool = true;
+        _leaveError = null;
+      });
+      // Stop remote delivery before clearing membership. A failed native stop
+      // keeps this screen available for retry instead of claiming departure.
+      await _push.refresh();
+      if (!mounted) return;
+      if (_push.status == null) {
+        setState(
+          () => _leaveError = 'Nie udało się sprawdzić odbiornika powiadomień. Spróbuj ponownie.',
+        );
+        return;
       }
+      if (_push.status!.supported) {
+        await _push.disconnect();
+        if (!mounted) return;
+        if (_push.status == null || _push.status!.enabled) {
+          setState(
+            () => _leaveError = 'Nie udało się wyłączyć odbiornika powiadomień. Spróbuj ponownie.',
+          );
+          return;
+        }
+      }
+      if (await _controller.leaveSchool() && mounted) _notifications.reset();
     } finally {
       _routeOpen = false;
+      if (mounted) setState(() => _leavingSchool = false);
     }
   }
 
@@ -168,7 +210,10 @@ class _OnboardingHomeState extends State<_OnboardingHome>
     if (_routeOpen || _controller.busy) return;
     _routeOpen = true;
     final route = MaterialPageRoute<void>(
-      builder: (_) => NotificationSetupScreen(controller: _notifications),
+      builder: (_) => NotificationSetupScreen(
+        controller: _notifications,
+        pushController: _push,
+      ),
     );
     try {
       await Navigator.of(context).push<void>(route);
@@ -176,7 +221,9 @@ class _OnboardingHomeState extends State<_OnboardingHome>
       await route.completed;
     } finally {
       _routeOpen = false;
-      if (mounted) await _notifications.refresh();
+      if (mounted) {
+        await Future.wait([_notifications.refresh(), _push.refresh()]);
+      }
     }
   }
 
@@ -184,6 +231,7 @@ class _OnboardingHomeState extends State<_OnboardingHome>
     await _controller.completePreview(membership);
     if (mounted && _controller.stage == OnboardingStage.joined) {
       await _notifications.refresh();
+      if (mounted) await _push.refresh();
     }
   }
 
@@ -234,8 +282,13 @@ class _OnboardingHomeState extends State<_OnboardingHome>
                 onLeaveSchool: _leaveSchool,
                 onConfigureNotifications: _configureNotifications,
                 notificationsConfigured: _notifications.configured,
-                busy: _controller.busy,
-                error: _controller.error,
+                pushReceivingEnabled: _push.status == null
+                    ? null
+                    : _push.status!.enabled &&
+                          _push.status!.registered &&
+                          _push.status!.foregroundServiceEnabled,
+                busy: _controller.busy || _leavingSchool,
+                error: _leaveError ?? _controller.error,
               ),
             },
     ),

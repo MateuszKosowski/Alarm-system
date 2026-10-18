@@ -12,6 +12,7 @@ class SchoolHomeScreen extends StatelessWidget {
     required this.onLeaveSchool,
     required this.onConfigureNotifications,
     this.notificationsConfigured = false,
+    this.pushReceivingEnabled,
     this.busy = false,
     this.error,
   });
@@ -20,6 +21,7 @@ class SchoolHomeScreen extends StatelessWidget {
   final VoidCallback onLeaveSchool;
   final VoidCallback onConfigureNotifications;
   final bool notificationsConfigured;
+  final bool? pushReceivingEnabled;
   final bool busy;
   final String? error;
 
@@ -126,24 +128,26 @@ class SchoolHomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                notificationsConfigured
-                    ? 'Powiadomienia i dźwięk skonfigurowane'
-                    : 'Powiadomienia nie są jeszcze skonfigurowane',
+                'Powiadomienia i uprawnienia',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
               Text(
                 notificationsConfigured
-                    ? 'Wymagane zgody i ustawienia telefonu są włączone. Dźwięk i wibracje możesz sprawdzić alarmem testowym.'
-                    : 'Włącz wymagane zgody i sprawdź dźwięk oraz wibracje na tym telefonie.',
+                    ? 'Powiadomienia i dźwięk skonfigurowane'
+                    : 'Powiadomienia nie są jeszcze skonfigurowane',
                 style: const TextStyle(color: AppColors.muted),
               ),
+              const SizedBox(height: 8),
+              Text(switch (pushReceivingEnabled) {
+                true => 'Usługa odbioru w tle jest włączona.',
+                false => 'Odbiór w tle wymaga konfiguracji.',
+                null => 'Sprawdź uprawnienia, pracę w tle i sygnał alarmu.',
+              }, style: const TextStyle(color: AppColors.muted)),
               const SizedBox(height: 18),
               ActionButton(
                 key: const Key('configure-notifications-button'),
-                label: notificationsConfigured
-                    ? 'Sprawdź ustawienia i dźwięk'
-                    : 'Skonfiguruj powiadomienia',
+                label: 'Otwórz ustawienia',
                 icon: Icons.notifications_active_outlined,
                 onPressed: busy ? null : onConfigureNotifications,
               ),

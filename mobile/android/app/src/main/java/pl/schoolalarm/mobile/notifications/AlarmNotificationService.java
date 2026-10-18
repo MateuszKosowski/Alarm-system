@@ -24,12 +24,16 @@ import pl.schoolalarm.mobile.R;
 
 /** Uses one system channel for finite, explicitly requested local alarm tests. */
 public final class AlarmNotificationService {
-    public static final String CHANNEL_ID = "school_alarms_v1";
+    public static final String CHANNEL_ID = "school_alarms_v2";
     public static final String ACTION_OPEN_TEST = "pl.schoolalarm.mobile.OPEN_ALARM_TEST";
     static final String ACTION_DISMISS_TEST = "pl.schoolalarm.mobile.DISMISS_ALARM_TEST";
     private static final int TEST_NOTIFICATION_ID = 9107;
     private static final String TEST_TAG = "local_alarm_test";
-    private static final long[] VIBRATION_PATTERN = {0, 450, 180, 450, 180, 800};
+    private static final int PUSH_TEST_NOTIFICATION_ID = 9_109;
+    private static final String PUSH_TEST_TAG = "remote_alarm_test";
+    // A new channel version is necessary: Android does not update an existing channel's pattern.
+    // The finite channel effect also matches remote haptics if Android schedules it later.
+    private static final long[] VIBRATION_PATTERN = {0, 1_400, 250, 1_400, 250, 1_400};
 
     private final Context context;
     private final NotificationManager manager;
@@ -199,6 +203,60 @@ public final class AlarmNotificationService {
             throw exception;
         }
         return status;
+    }
+
+    /** Posts only a validated remote test. Visual delivery remains useful if sound is restricted. */
+    public String showPushTest(String message) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || manager == null) {
+            return "failed";
+        }
+        if (!notificationsEnabled()) {
+            return "notifications_disabled";
+        }
+        NotificationChannel alarmChannel = manager.getNotificationChannel(CHANNEL_ID);
+        if (alarmChannel == null) {
+            alarmChannel = createChannel();
+        }
+        if (alarmChannel == null || alarmChannel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+            return "channel_disabled";
+        }
+        Map<String, Object> status = getStatus();
+        boolean audible = Boolean.TRUE.equals(status.get("soundEnabled"))
+                && alarmChannel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
+                && ((Number) status.get("alarmVolume")).intValue() > 0
+                && !Boolean.TRUE.equals(status.get("dndBlocksAlarm"));
+        String text = "Alarm testowy — " + message;
+        PendingIntent contentIntent = PendingIntent.getActivity(context, PUSH_TEST_NOTIFICATION_ID,
+                new Intent(context, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification notification = new Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_alarm_notification)
+                .setContentTitle("TEST — AlarmSystem")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(contentIntent)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(false)
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true)
+                .build();
+        manager.notify(PUSH_TEST_TAG, PUSH_TEST_NOTIFICATION_ID, notification);
+        // Respect the channel's vibration setting. The effect is finite even during deep sleep.
+        if (alarmChannel.shouldVibrate()
+                && alarmChannel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
+                && !Boolean.TRUE.equals(status.get("dndBlocksAlarm"))) {
+            try {
+                testVibration.stop();
+                AndroidPushTestVibration.play(context);
+            } catch (RuntimeException ignored) {
+                // The notification has already been handed to Android; a haptics failure keeps it.
+                audible = false;
+            }
+        }
+        return audible ? "displayed" : "sound_blocked";
     }
 
     public static final class NotReadyException extends RuntimeException {

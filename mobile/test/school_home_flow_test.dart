@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/model/notification_settings.dart';
+import 'package:mobile/model/push_status.dart';
 import 'package:mobile/model/school_membership.dart';
 import 'package:mobile/model/school_role.dart';
 import 'package:mobile/repository/membership_repository.dart';
 import 'package:mobile/screens/school_home_screen.dart';
 import 'package:mobile/screens/school_invitation_screen.dart';
 import 'package:mobile/service/notification_service.dart';
+import 'package:mobile/service/push_notification_service.dart';
 import 'package:mobile/widgets/onboarding_layout.dart';
 
 void main() {
@@ -56,6 +58,7 @@ void main() {
       AlarmSystemApp(
         membershipRepository: storage,
         notificationService: notifications,
+        pushNotificationService: _FakePushNotificationService(),
       ),
     );
     await tester.pump();
@@ -359,6 +362,7 @@ Future<void> _openApp(
     AlarmSystemApp(
       membershipRepository: storage,
       notificationService: notifications,
+      pushNotificationService: _FakePushNotificationService(),
     ),
   );
   await tester.pumpAndSettle();
@@ -470,6 +474,22 @@ class _FakeMembershipRepository implements MembershipRepository {
     if (clearFailure != null) throw clearFailure!;
     membership = null;
   }
+}
+
+class _FakePushNotificationService implements PushNotificationService {
+  static const _status = PushStatus(supported: false);
+
+  @override
+  Future<PushStatus> getStatus() async => _status;
+
+  @override
+  Future<PushStatus> connect() async => _status;
+
+  @override
+  Future<PushStatus> disconnect() async => _status;
+
+  @override
+  Future<void> openBatterySettings() async {}
 }
 
 class _FakeNotificationService implements NotificationService {

@@ -4,7 +4,14 @@ Pierwsze uruchomienie aplikacji Flutter. Aktualny etap to lokalny prototyp proce
 odczytania kodu, dołączenia do szkoły i konfiguracji lokalnego alarmu testowego.
 Nie wykonuje żądań do backendu, nawet jeśli
 Docker jest uruchomiony. Możesz sprawdzić interfejs bez serwera i bez internetu
-na telefonie. Skaner używa modelu ML Kit dołączonego do APK, bez pobierania go przy
+na telefonie. Zdalny test używa Pushy i wymaga internetu; odbiornik włączasz jawnie
+przyciskiem. Powiadomienia, „Nie przeszkadzać”, dźwięk, wibracje, baterię,
+odbiór Pushy i lokalny test konfigurujesz w jednym widoku
+**Powiadomienia i uprawnienia**, dostępnym z **Twoja szkoła → Otwórz ustawienia**.
+Token i historię ostatniej próby pokazuje rozwijana **Diagnostyka połączenia**.
+Konto, rejestrację telefonu i wysyłkę bez VPS
+opisuje [instrukcja testu Pushy](../docs/pushy-test-android.md).
+Skaner używa modelu ML Kit dołączonego do APK, bez pobierania go przy
 pierwszym skanowaniu.
 
 ## Uruchomienie na telefonie
@@ -49,8 +56,15 @@ Dotyczy to bibliotek Androida; hot reload kodu Darta pozostaje dostępny.
 7. Domyślny ekran **Twoja szkoła** z rolą i danymi nauczyciela. Dołączenie jest
    zapamiętywane po zamknięciu aplikacji. **Opuść szkołę** wymaga osobnego
    potwierdzenia, odblokowanego po 5 sekundach; samo odliczanie nie usuwa danych.
-8. Konfigurację powiadomień Androida i prawdziwe powiadomienie testowe z dźwiękiem
-   oraz wibracją, bez połączenia z serwerem.
+8. Wspólny ekran konfiguracji uprawnień Androida, baterii i odbioru Pushy oraz
+   prawdziwe lokalne powiadomienie testowe z dźwiękiem i wibracją, bez połączenia
+   z serwerem.
+9. Rejestrację w Pushy, token telefonu i odbiór wiadomości `alarm_test` z panelu
+   dostawcy. Odbiornik jest natywny, niezależny od ekranu Fluttera. Faktyczny odbiór
+   podczas uśpienia wymaga prób na fizycznym urządzeniu. 18 października 2026
+   użytkownik potwierdził odbiór na realme 9 4G z Androidem 14 po usunięciu aplikacji
+   z ostatnich aplikacji i zablokowaniu ekranu. Dłuższy bezruch, LTE i restart
+   pozostają do osobnego sprawdzenia.
 
 Otwórz `demo/index.html` w przeglądarce na komputerze i zeskanuj jeden z dwóch kodów.
 Pliki SVG są lokalne — strona nie wysyła danych ani nie korzysta z usług generowania QR.
@@ -89,7 +103,9 @@ obecnie backend ma `join` i `me`, a nie osobny endpoint podglądu zaproszenia.
 ## Lokalny test powiadomień i wyciszenie
 
 1. Zeskanuj przykładowy QR z `demo/index.html` i wybierz **Dołącz testowo**.
-2. Na ekranie **Twoja szkoła** wybierz **Skonfiguruj powiadomienia**.
+2. Na ekranie **Twoja szkoła** wybierz **Otwórz ustawienia**. Wszystkie kolejne
+   czynności wykonujesz w jednym widoku **Powiadomienia i uprawnienia**;
+   ustawienia systemowe otwierają się z odpowiednich przycisków.
 3. Nadaj zgodę na powiadomienia. Na Androidzie 13+ aplikacja otwiera pytanie systemowe.
    Po trwałej odmowie przycisk kieruje do ustawień aplikacji.
 4. Otwórz ustawienia dostępu **Nie przeszkadzać**, wybierz AlarmSystem i przyznaj
@@ -119,6 +135,10 @@ obecnie backend ma `join` i `me`, a nie osobny endpoint podglądu zaproszenia.
    status konfiguracji pojawia się automatycznie, gdy wymagane zgody, kanał alarmowy,
    wyjątek DND, dźwięk, wibracje i głośność alarmów mają odpowiednie ustawienia.
 
+W tym samym widoku ustawisz wyjątek oszczędzania baterii i włączysz lub wyłączysz
+odbiór Pushy. **Diagnostyka połączenia** zawiera token telefonu i ostatni odebrany
+test; jest domyślnie zwinięta. Wyjście z konfiguracji nie wyłącza odbiornika.
+
 Przetestuj zwykły tryb, wyciszony dzwonek oraz DND. Alarm używa atrybutów dźwięku
 `USAGE_ALARM`, dlatego korzysta z głośności alarmów zamiast dzwonka. Może zabrzmieć
 przy wyciszonym dzwonku, ale nie oznacza to obejścia wyzerowanej głośności alarmów
@@ -143,8 +163,7 @@ przycisk zatrzymania, odrzucenie powiadomienia i zakończenie aktywności równi
 zatrzymują wibrację. Przy zamknięciu konfiguracji dźwięk systemowego powiadomienia
 może dokończyć swój krótki sygnał; jego natychmiastowe zatrzymanie zapewnia usunięcie
 powiadomienia. To mechanizm lokalnej próby; nie jest dowodem działania w tle po push.
-Istniejący kanał nie jest usuwany ani zastępowany nowym, a wyłączona wibracja kanału
-nadal blokuje uruchomienie testu.
+Wyłączona wibracja kanału nadal blokuje uruchomienie lokalnego testu.
 
 Sprawdź osobno zwykły tryb, wyciszony dzwonek i DND na fizycznym urządzeniu.
 Samo wywołanie API nie potwierdza fizycznej wibracji. Powtarzanie testów bardzo szybko
@@ -152,7 +171,10 @@ może podlegać systemowemu ograniczaniu dźwięków powiadomień.
 
 Implementacja wymaga Androida 8+. Na starszych systemach oraz innych platformach
 ekran zgłasza brak obsługi i nie oznacza konfiguracji jako ukończonej. Kanał ma stałe
-ID `school_alarms_v1`; aplikacja nie usuwa go, aby obchodzić decyzje użytkownika.
+ID `school_alarms_v2`. Wersja v2 ma wzór wibracji zgodny z nowym, skończonym
+efektem odbiornika push. Przy aktualizacji z v1 trzeba sprawdzić ustawienia
+aktualnego kanału i ponownie włączyć jego wyjątek DND. Stary kanał nie jest
+usuwany, a odświeżanie nie zmienia ustawień istniejącego kanału.
 Natywna obsługa znajduje się w pakiecie `pl.schoolalarm.mobile.notifications`,
 połączonym z Flutterem przez `MethodChannel`. Nie wymaga nowej biblioteki powiadomień.
 
@@ -179,6 +201,8 @@ Podstawy zachowania systemowego: [uprawnienie powiadomień](https://developer.an
 - `lib/screens` — poszczególne ekrany, w tym rzeczywisty skaner aparatu.
 - `lib/widgets` — wspólne elementy interfejsu.
 - `test` — testy reguł i całego przepływu UI; skaner w testach przepływu jest zastąpiony atrapą.
+- `android/app/src/main/java/pl/schoolalarm/mobile/push` — rejestracja Pushy,
+  usługa odbioru w tle, przyjmowanie i walidacja testów, odrzucanie duplikatów.
 
 ## Weryfikacja
 
@@ -196,7 +220,8 @@ ustawień oraz brak podwójnego testu po szybkim kliknięciu.
 Testy Fluttera zastępują powiadomienia atrapą: odczyt aparatem, systemowe dialogi,
 dźwięk i wibrację przy wyciszeniu trzeba dodatkowo sprawdzić na fizycznym telefonie.
 
-Natywne testy JVM kontrolera czasu wibracji można uruchomić z katalogu `mobile/android`:
+Natywne testy JVM czasu wibracji, walidacji wiadomości push i ochrony przed
+powtórzeniami można uruchomić z katalogu `mobile/android`:
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
@@ -211,3 +236,6 @@ Używają atrap silnika wibracji i zegara; nie uruchamiają sygnału na podłąc
 - [unorm_dart](https://pub.dev/packages/unorm_dart) — normalizacja Unicode NFC zgodna z backendem.
 - [shared_preferences](https://pub.dev/packages/shared_preferences) — lokalny zapis szkoły i roli;
   nie służy do przechowywania tokenów API.
+- [Pushy Android SDK](https://pushy.me/docs/android/get-sdk) `1.0.129` — natywny
+  odbiornik push. Secret API Key nie trafia do aplikacji, FCM jest wyłączone.
+  Wydanie release usuwa logowanie SDK przez R8; debug może logować token rejestracji.

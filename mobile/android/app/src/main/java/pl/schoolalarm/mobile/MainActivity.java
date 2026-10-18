@@ -7,9 +7,11 @@ import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import pl.schoolalarm.mobile.notifications.AlarmNotificationService;
 import pl.schoolalarm.mobile.notifications.AlarmNotificationsBridge;
+import pl.schoolalarm.mobile.push.PushNotificationsBridge;
 
 public class MainActivity extends FlutterActivity {
     private AlarmNotificationsBridge alarmNotifications;
+    private PushNotificationsBridge pushNotifications;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -33,6 +35,7 @@ public class MainActivity extends FlutterActivity {
     public void configureFlutterEngine(FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
         alarmNotifications = new AlarmNotificationsBridge(this, flutterEngine);
+        pushNotifications = new PushNotificationsBridge(this, flutterEngine);
     }
 
     @Override
@@ -45,6 +48,10 @@ public class MainActivity extends FlutterActivity {
 
     @Override
     public void onDestroy() {
+        if (pushNotifications != null) {
+            pushNotifications.dispose();
+            pushNotifications = null;
+        }
         if (alarmNotifications != null) {
             alarmNotifications.dispose();
             alarmNotifications = null;
