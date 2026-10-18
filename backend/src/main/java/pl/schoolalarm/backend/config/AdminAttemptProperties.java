@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "alarm.admin.attempts")
 public class AdminAttemptProperties {
+    // Full refill period; each quota returns one token per window / limit.
     private Duration window = Duration.ofMinutes(5);
     private int maxBuckets = 4096;
     private int passwordIpLimit = 20;

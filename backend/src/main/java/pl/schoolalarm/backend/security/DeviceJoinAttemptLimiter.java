@@ -1,9 +1,8 @@
 package pl.schoolalarm.backend.security;
 
 import java.time.Clock;
-import java.time.Instant;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.function.LongSupplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -12,13 +11,12 @@ import pl.schoolalarm.backend.config.DeviceJoinAttemptProperties;
 
 @Component
 public class DeviceJoinAttemptLimiter {
-    private final Clock clock;
     private final DeviceJoinAttemptProperties properties;
-    private final Map<String, AttemptBucket> buckets = new HashMap<>();
+    private final TokenBucketRegistry<String> buckets;
 
     @Autowired
     public DeviceJoinAttemptLimiter(DeviceJoinAttemptProperties properties) {
-        this(Clock.systemUTC(), properties);
+        this(System::nanoTime, properties);
     }
 
     DeviceJoinAttemptLimiter(Clock clock) {
@@ -26,30 +24,20 @@ public class DeviceJoinAttemptLimiter {
     }
 
     DeviceJoinAttemptLimiter(Clock clock, DeviceJoinAttemptProperties properties) {
-        this.clock = clock;
+        this(TokenBucketRegistry.clockTicker(clock), properties);
+    }
+
+    private DeviceJoinAttemptLimiter(LongSupplier ticker, DeviceJoinAttemptProperties properties) {
         this.properties = properties;
+        buckets = new TokenBucketRegistry<>(properties.getWindow(), properties.getMaxBuckets(), ticker);
     }
 
-    public synchronized boolean allow(String remoteAddress) {
-        Instant now = clock.instant();
-        buckets.values().removeIf(bucket -> !bucket.expiresAt().isAfter(now));
+    public RateLimitDecision reserve(String remoteAddress) {
         String address = remoteAddress == null ? "" : remoteAddress;
-        AttemptBucket bucket = buckets.get(address);
-        if (bucket == null) {
-            if (buckets.size() >= properties.getMaxBuckets()) {
-                return false;
-            }
-            bucket = new AttemptBucket(now.plus(properties.getWindow()));
-            buckets.put(address, bucket);
-        }
-        if (bucket.attempts() >= properties.getMaxAttempts()) {
-            return false;
-        }
-        bucket.reserve();
-        return true;
+        return buckets.reserve(Map.of(address, properties.getMaxAttempts()));
     }
 
-    public long retryAfterSeconds() {
-        return properties.getWindow().toSeconds() + (properties.getWindow().getNano() > 0 ? 1 : 0);
+    public boolean allow(String remoteAddress) {
+        return reserve(remoteAddress).allowed();
     }
 }

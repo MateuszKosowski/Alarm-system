@@ -20,11 +20,14 @@ public final class PasswordAttemptFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if ("POST".equals(request.getMethod()) && "/login".equals(path)
-                && !limiter.allowPasswordAttempt(request.getRemoteAddr(), request.getParameter("username"))) {
-            response.setHeader("Retry-After", Long.toString(limiter.retryAfterSeconds()));
-            response.sendRedirect(request.getContextPath() + "/login?error=rate");
-            return;
+        if ("POST".equals(request.getMethod()) && "/login".equals(path)) {
+            RateLimitDecision decision = limiter.reservePasswordAttempt(
+                    request.getRemoteAddr(), request.getParameter("username"));
+            if (!decision.allowed()) {
+                response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
+                response.sendRedirect(request.getContextPath() + "/login?error=rate");
+                return;
+            }
         }
         chain.doFilter(request, response);
     }

@@ -1,10 +1,9 @@
 package pl.schoolalarm.backend.security;
 
 import java.time.Clock;
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.LongSupplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -13,13 +12,12 @@ import pl.schoolalarm.backend.config.AdminAttemptProperties;
 
 @Component
 public class AdminAttemptLimiter {
-    private final Clock clock;
     private final AdminAttemptProperties properties;
-    private final Map<String, AttemptBucket> buckets = new LinkedHashMap<>();
+    private final TokenBucketRegistry<AttemptKey> buckets;
 
     @Autowired
     public AdminAttemptLimiter(AdminAttemptProperties properties) {
-        this(Clock.systemUTC(), properties);
+        this(System::nanoTime, properties);
     }
 
     AdminAttemptLimiter(Clock clock) {
@@ -27,45 +25,34 @@ public class AdminAttemptLimiter {
     }
 
     AdminAttemptLimiter(Clock clock, AdminAttemptProperties properties) {
-        this.clock = clock;
-        this.properties = properties;
+        this(TokenBucketRegistry.clockTicker(clock), properties);
     }
 
-    public synchronized boolean allowPasswordAttempt(String address, String username) {
+    private AdminAttemptLimiter(LongSupplier ticker, AdminAttemptProperties properties) {
+        this.properties = properties;
+        buckets = new TokenBucketRegistry<>(properties.getWindow(), properties.getMaxBuckets(), ticker);
+    }
+
+    public RateLimitDecision reservePasswordAttempt(String address, String username) {
         String account = bounded(username).toLowerCase(Locale.ROOT);
         String source = bounded(address);
-        return reserve(Map.of("password-ip:" + source, properties.getPasswordIpLimit(),
-                "password-pair:" + source + ":" + account, properties.getPasswordPairLimit(),
-                "password-account:" + account, properties.getPasswordAccountLimit()));
+        return buckets.reserve(Map.of(
+                new AttemptKey("password-ip", source, ""), properties.getPasswordIpLimit(),
+                new AttemptKey("password-pair", source, account), properties.getPasswordPairLimit(),
+                new AttemptKey("password-account", "", account), properties.getPasswordAccountLimit()));
     }
 
-    public synchronized boolean allowMfaAttempt(String username) {
-        return reserve(Map.of("mfa-account:" + bounded(username).toLowerCase(Locale.ROOT), properties.getMfaLimit()));
+    public RateLimitDecision reserveMfaAttempt(String username) {
+        String account = bounded(username).toLowerCase(Locale.ROOT);
+        return buckets.reserve(Map.of(new AttemptKey("mfa-account", "", account), properties.getMfaLimit()));
     }
 
-    public long retryAfterSeconds() {
-        return properties.getWindow().toSeconds() + (properties.getWindow().getNano() > 0 ? 1 : 0);
+    public boolean allowPasswordAttempt(String address, String username) {
+        return reservePasswordAttempt(address, username).allowed();
     }
 
-    private boolean reserve(Map<String, Integer> limits) {
-        Instant now = clock.instant();
-        buckets.values().removeIf(bucket -> !bucket.expiresAt().isAfter(now));
-        long newKeys = limits.keySet().stream().filter(key -> !buckets.containsKey(key)).count();
-        if (buckets.size() + newKeys > properties.getMaxBuckets()) {
-            return false;
-        }
-        for (Map.Entry<String, Integer> entry : limits.entrySet()) {
-            AttemptBucket existing = buckets.get(entry.getKey());
-            if (existing != null && existing.attempts() >= entry.getValue()) {
-                return false;
-            }
-        }
-        for (String key : limits.keySet()) {
-            AttemptBucket bucket = buckets.computeIfAbsent(key,
-                    ignored -> new AttemptBucket(now.plus(properties.getWindow())));
-            bucket.reserve();
-        }
-        return true;
+    public boolean allowMfaAttempt(String username) {
+        return reserveMfaAttempt(username).allowed();
     }
 
     private String bounded(String value) {
@@ -73,5 +60,8 @@ public class AdminAttemptLimiter {
             return "";
         }
         return value.substring(0, Math.min(value.length(), 255));
+    }
+
+    private record AttemptKey(String category, String source, String account) {
     }
 }

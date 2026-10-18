@@ -510,21 +510,25 @@ class DeviceApiIntegrationTests {
 
     @Test
     void joinRateLimitCountsInvalidBodiesAndCannotBeBypassedWithForwardedHeaders() throws Exception {
-        for (int attempt = 0; attempt < 60; attempt++) {
-            mvc.perform(post("/api/devices/join")
+        MvcResult limited = null;
+        for (int attempt = 0; attempt < 120; attempt++) {
+            MvcResult result = mvc.perform(post("/api/devices/join")
                             .header("X-Forwarded-For", "198.51.100." + attempt)
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                    .andExpect(status().isBadRequest());
+                    .andReturn();
+            if (result.getResponse().getStatus() == 429) {
+                assertThat(attempt).isGreaterThanOrEqualTo(60);
+                limited = result;
+                break;
+            }
+            assertThat(result.getResponse().getStatus()).isEqualTo(400);
         }
-        MvcResult limited = mvc.perform(post("/api/devices/join")
-                        .header("X-Forwarded-For", "203.0.113.9")
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(header().exists("Retry-After"))
-                .andExpect(header().doesNotExist("Location"))
-                .andReturn();
-        assertThat(Integer.parseInt(limited.getResponse().getHeader("Retry-After"))).isBetween(1, 60);
+        assertThat(limited).as("The initial burst must eventually exhaust the bucket even while tokens refill")
+                .isNotNull();
+        content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON).match(limited);
+        jsonPath("$.code").value("RATE_LIMITED").match(limited);
+        header().doesNotExist("Location").match(limited);
+        assertThat(limited.getResponse().getHeader("Retry-After")).isEqualTo("1");
         assertNoSession(limited);
         mvc.perform(post(URI.create("/api/devices/%6aoin"))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))

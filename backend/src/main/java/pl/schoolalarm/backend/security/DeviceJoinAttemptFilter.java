@@ -31,8 +31,9 @@ public final class DeviceJoinAttemptFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
-        if (!limiter.allow(request.getRemoteAddr())) {
-            long retryAfterSeconds = limiter.retryAfterSeconds();
+        RateLimitDecision decision = limiter.reserve(request.getRemoteAddr());
+        if (!decision.allowed()) {
+            long retryAfterSeconds = decision.retryAfterSeconds();
             response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
             errors.write(response, HttpStatus.TOO_MANY_REQUESTS.value(),
                     "RATE_LIMITED", "Zbyt wiele prób dołączenia. Spróbuj ponownie za " + retryAfterSeconds + " s.");

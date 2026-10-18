@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "alarm.device.join-attempts")
 public class DeviceJoinAttemptProperties {
+    // Full refill period; one token returns every window / maxAttempts.
     private Duration window = Duration.ofMinutes(1);
     private int maxAttempts = 60;
     private int maxBuckets = 4096;

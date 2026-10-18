@@ -243,12 +243,23 @@ Przy braku nowych zmiennych aplikacja zachowuje dotychczasowe wartości domyśln
 | `ADMIN_SESSION_TIMEOUT` | Czas bezczynności sesji administratora, domyślnie `20m`. |
 | `ADMIN_MFA_ISSUER` | Nazwa konta wystawcy w nowych kodach QR Authenticatora, domyślnie `AlarmSystem`. |
 | `ADMIN_MFA_ENROLLMENT_TTL`, `ADMIN_MFA_VERIFICATION_TTL` | Ważność konfiguracji MFA (`10m`) i maksymalny czas od potwierdzenia MFA (`12h`). |
-| `ADMIN_ATTEMPT_WINDOW`, `ADMIN_PASSWORD_IP_LIMIT`, `ADMIN_PASSWORD_PAIR_LIMIT`, `ADMIN_PASSWORD_ACCOUNT_LIMIT`, `ADMIN_MFA_ATTEMPT_LIMIT` | Okno i limity prób logowania: `5m`, odpowiednio `20`, `10`, `30`, `5` prób. |
-| `DEVICE_JOIN_ATTEMPT_WINDOW`, `DEVICE_JOIN_MAX_ATTEMPTS` | Okno i limit dołączania instalacji z jednego adresu IP, domyślnie `1m` i `60` prób. |
+| `ADMIN_ATTEMPT_WINDOW`, `ADMIN_PASSWORD_IP_LIMIT`, `ADMIN_PASSWORD_PAIR_LIMIT`, `ADMIN_PASSWORD_ACCOUNT_LIMIT`, `ADMIN_MFA_ATTEMPT_LIMIT` | Token Bucket: czas pełnego uzupełnienia `5m`; pojemności dla IP, IP + konto, konta i MFA: `20`, `10`, `30`, `5` tokenów. Jeden token wraca odpowiednio co `15s`, `30s`, `10s`, `60s`. |
+| `DEVICE_JOIN_ATTEMPT_WINDOW`, `DEVICE_JOIN_MAX_ATTEMPTS` | Token Bucket dołączania na IP: pojemność `60`, pełne uzupełnienie w `1m`, czyli jeden token co sekundę. |
 | `ADMIN_ATTEMPT_MAX_BUCKETS`, `DEVICE_JOIN_ATTEMPT_MAX_BUCKETS` | Maksymalna liczba śledzonych kluczy limitera, domyślnie `4096`. |
 | `BACKEND_MEMORY_LIMIT`, `BACKEND_JAVA_TOOL_OPTIONS` | Limit pamięci kontenera i opcje JVM. |
 
-Limity prób są przechowywane w pamięci każdej instancji backendu i zerują się po jej restarcie.
+Każda próba zużywa jeden token, a nowe wiadro zaczyna pełne. Tokeny wracają pojedynczo,
+do ustalonej pojemności; pula nie resetuje się cyklicznie do pełna. Czas uzupełniania
+jest wyliczany przy żądaniu z monotonicznego zegara, bez osobnego timera. Dla okresów
+niepodzielnych przez pojemność odstęp jest zaokrąglany w górę do nanosekundy.
+Pojemność pozwala na początkową serię żądań; tempo uzupełniania określa dalszą częstotliwość,
+więc nie jest to sztywny limit liczby żądań w każdym przesuwającym się przedziale czasu.
+Logowanie sprawdza wszystkie swoje wiadra atomowo; odmowa jednego nie zużywa tokenów pozostałych.
+`Retry-After` jest zaokrąglonym w górę czasem do dostępności kolejnej próby, z uwzględnieniem
+wszystkich ograniczeń. Aktywne wiadra nie są usuwane przy zapełnieniu rejestru;
+miejsce zwalniają dopiero po pełnym uzupełnieniu tokenów.
+
+Stan wiader jest przechowywany w pamięci każdej instancji backendu i znika po jej restarcie.
 Wiele instancji wymaga wspólnego limitera, jeżeli limit ma obowiązywać dla całego wdrożenia.
 Po zmianie ustawień uruchom `docker compose up -d --wait backend`.
 Parametry protokołów i kryptografii, identyfikatory ról oraz katalog tabel pozostają stałymi kodu.

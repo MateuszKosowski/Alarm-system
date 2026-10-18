@@ -18,6 +18,7 @@ import pl.schoolalarm.backend.config.AdminMfaProperties;
 import pl.schoolalarm.backend.security.AdminAttemptLimiter;
 import pl.schoolalarm.backend.security.MfaSession;
 import pl.schoolalarm.backend.security.PendingMfaEnrollment;
+import pl.schoolalarm.backend.security.RateLimitDecision;
 import pl.schoolalarm.backend.service.MfaQrCode;
 import pl.schoolalarm.backend.service.MfaService;
 import pl.schoolalarm.backend.service.TotpService;
@@ -62,8 +63,9 @@ public class AdminMfaController {
         if (mfaSession.verified(authentication, request)) {
             return "redirect:/admin";
         }
-        if (!limiter.allowMfaAttempt(username)) {
-            long retryAfterSeconds = limiter.retryAfterSeconds();
+        RateLimitDecision decision = limiter.reserveMfaAttempt(username);
+        if (!decision.allowed()) {
+            long retryAfterSeconds = decision.retryAfterSeconds();
             response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
             return render(username, session, model,
                     "Za dużo prób. Spróbuj ponownie za " + retryAfterSeconds + " s.");

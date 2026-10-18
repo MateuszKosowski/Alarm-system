@@ -133,9 +133,16 @@ formularze panelu nadal go wymagają.
 | 429 | Przekroczony limit prób dołączenia; nagłówek `Retry-After` określa czas oczekiwania w sekundach |
 | 500 | Błąd serwera; odpowiedź nie ujawnia szczegółów bazy ani poświadczeń |
 
-Domyślny limit dołączania wynosi 60 prób na minutę na adres IP i obejmuje także błędne żądania.
-Okno i limit można zmienić przez `DEVICE_JOIN_ATTEMPT_WINDOW` i `DEVICE_JOIN_MAX_ATTEMPTS` w `.env`.
-Licznik jest w pamięci pojedynczego backendu i znika po restarcie. Telefony korzystające
+Dołączanie używa **Token Bucket** na adres IP i obejmuje także błędne żądania.
+Domyślna pojemność to 60 tokenów; każda próba zużywa jeden, a co sekundę wraca jeden
+token do maksymalnej pojemności. Po zużyciu puli nie trzeba czekać na reset całej minuty.
+To pojemność początkowej serii i tempo uzupełniania, nie sztywny limit 60 żądań w każdym
+minutowym przedziale. `Retry-After` wskazuje czas do kolejnej dostępnej próby,
+zaokrąglony w górę do sekund (przy pustym domyślnym wiadrze zwykle `1`).
+
+`DEVICE_JOIN_ATTEMPT_WINDOW` określa czas pełnego uzupełnienia puli, a
+`DEVICE_JOIN_MAX_ATTEMPTS` jej pojemność. Nazwy zmiennych w `.env` pozostają bez zmian.
+Stan wiadra jest w pamięci pojedynczego backendu i znika po restarcie. Telefony korzystające
 ze wspólnego szkolnego Wi-Fi dzielą ten limit; masowe dołączanie wymaga uwzględnienia tego
 przy wdrożeniu. Adres klienta ustala backend; konfiguracja Caddy przekazuje go z zaufanego proxy.
 
