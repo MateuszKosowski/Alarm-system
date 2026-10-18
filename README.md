@@ -18,6 +18,11 @@ w obecności administratora. Kontrakt i przykłady opisuje [API urządzeń](docs
 Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
 [plan Androida](docs/plan-android.md).
 
+Wybór serwera, obecne limity żądań i lista przygotowania do publicznego wdrożenia:
+[środowisko serwerowe i produkcja](docs/produkcja-i-hosting.md).
+Aktualna rekomendacja, wymagania push Android/iOS i kolejność pierwszego wdrożenia:
+[hosting i wdrożenie krok po kroku](docs/hosting-push-i-pierwsze-wdrozenie.md).
+
 Instrukcję uruchomienia aplikacji, podział kodu i przykładowe QR opisuje
 [README aplikacji mobilnej](mobile/README.md). [Kody do lokalnych prób](mobile/demo/index.html)
 można otworzyć w przeglądarce na komputerze i zeskanować telefonem.
