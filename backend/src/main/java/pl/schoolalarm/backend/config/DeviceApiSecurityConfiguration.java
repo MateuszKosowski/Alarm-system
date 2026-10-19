@@ -22,6 +22,8 @@ import pl.schoolalarm.backend.security.DeviceApiTokenFilter;
 import pl.schoolalarm.backend.security.DeviceApiTokenService;
 import pl.schoolalarm.backend.security.DeviceJoinAttemptFilter;
 import pl.schoolalarm.backend.security.DeviceJoinAttemptLimiter;
+import pl.schoolalarm.backend.security.DevicePushAttemptFilter;
+import pl.schoolalarm.backend.security.DevicePushAttemptLimiter;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
@@ -29,14 +31,25 @@ public class DeviceApiSecurityConfiguration {
     @Bean
     @Order(1)
     SecurityFilterChain deviceApiSecurity(HttpSecurity http, DeviceRepository devices,
-            DeviceApiTokenService tokens, DeviceJoinAttemptLimiter limiter, JsonMapper json) throws Exception {
+            DeviceApiTokenService tokens, DeviceJoinAttemptLimiter limiter,
+            DevicePushAttemptLimiter pushLimiter, JsonMapper json) throws Exception {
         DeviceApiErrorWriter errors = new DeviceApiErrorWriter(json);
         PathPatternRequestMatcher joinRequests = PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/devices/join");
         http.securityMatcher("/api/**")
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(joinRequests).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/devices/me").access((authentication, context) -> {
+                        .requestMatchers(
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/devices/me"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.PUT,
+                                        "/api/devices/me/push-endpoint"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE,
+                                        "/api/devices/me/push-endpoint"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST,
+                                        "/api/devices/me/push-tests"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET,
+                                        "/api/devices/me/push-tests/{eventId}"))
+                        .access((authentication, context) -> {
                             Authentication current = authentication.get();
                             return new AuthorizationDecision(current != null && current.isAuthenticated()
                                     && current.getPrincipal() instanceof DeviceRecord);
@@ -57,7 +70,8 @@ public class DeviceApiSecurityConfiguration {
                 .addFilterBefore(new DeviceJoinAttemptFilter(joinRequests, limiter, errors),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(new DeviceApiTokenFilter(joinRequests, tokens, devices, errors),
-                        DeviceJoinAttemptFilter.class);
+                        DeviceJoinAttemptFilter.class)
+                .addFilterAfter(new DevicePushAttemptFilter(pushLimiter, errors), DeviceApiTokenFilter.class);
         return http.build();
     }
 }

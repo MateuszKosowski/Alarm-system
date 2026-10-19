@@ -179,4 +179,13 @@ również ID osoby, imię i nazwisko. Tabela **Osoby** pokazuje imienne profile 
 rejestracji. Hash tokenu jest ukryty
 w podglądzie. Na komputerze zachowaj `$installation` do dalszych prób; ponowne wywołanie
 `POST` utworzy kolejną instalację. Token nie jest tokenem dostawcy push.
-Rejestracja `push_endpoints`, wysyłka powiadomień i API alarmów są kolejnymi etapami.
+Rejestracja tokenu Pushy i wysyłka testu na własny telefon są dostępne przez:
+
+- `PUT /api/devices/me/push-endpoint` — zapis tokenu;
+- `DELETE /api/devices/me/push-endpoint` — wyłączenie trasy;
+- `POST /api/devices/me/push-tests` — zakolejkowanie testu z `requestId`;
+- `GET /api/devices/me/push-tests/{eventId}` — własny wynik wysyłki.
+
+Wszystkie te operacje wymagają `Authorization: Bearer <apiToken>` i obecnie obsługują
+Androida. Konfigurację, body żądań, błędy i test w Postmanie opisuje
+[instrukcja backendu Pushy](pushy-backend.md). API prawdziwych alarmów jest kolejnym etapem.

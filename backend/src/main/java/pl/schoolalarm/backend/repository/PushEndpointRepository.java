@@ -1,0 +1,60 @@
+package pl.schoolalarm.backend.repository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class PushEndpointRepository {
+    private final JdbcTemplate jdbc;
+
+    public PushEndpointRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** Serializes registration, rotation, removal and test creation for one installation. */
+    public boolean lockDevice(UUID deviceId) {
+        return !jdbc.query("SELECT id FROM devices WHERE id = ? AND api_token_hash IS NOT NULL FOR UPDATE",
+                (row, index) -> row.getObject("id", UUID.class), deviceId).isEmpty();
+    }
+
+    public short pushyProviderId() {
+        return jdbc.query("SELECT id FROM push_providers WHERE name = 'PUSHY'",
+                (row, index) -> row.getShort("id")).stream().findFirst()
+                .orElseThrow(() -> new IllegalStateException("Push provider configuration is missing"));
+    }
+
+    public Optional<Endpoint> findByToken(short providerId, String token) {
+        return jdbc.query("""
+                SELECT id, device_id, active FROM push_endpoints
+                WHERE provider_id = ? AND token = ?
+                """, (row, index) -> new Endpoint(row.getObject("id", UUID.class),
+                row.getObject("device_id", UUID.class), row.getBoolean("active")), providerId, token)
+                .stream().findFirst();
+    }
+
+    public Optional<Endpoint> findActive(UUID deviceId) {
+        return jdbc.query("""
+                SELECT e.id, e.device_id, e.active FROM push_endpoints e
+                JOIN push_providers p ON p.id = e.provider_id
+                WHERE e.device_id = ? AND p.name = 'PUSHY' AND e.active
+                """, (row, index) -> new Endpoint(row.getObject("id", UUID.class),
+                row.getObject("device_id", UUID.class), row.getBoolean("active")), deviceId)
+                .stream().findFirst();
+    }
+
+    public UUID create(UUID deviceId, short providerId, String token) {
+        return jdbc.queryForObject("""
+                INSERT INTO push_endpoints (device_id, provider_id, token, active)
+                VALUES (?, ?, ?, TRUE) RETURNING id
+                """, UUID.class, deviceId, providerId, token);
+    }
+
+    public void setActive(UUID endpointId, boolean active) {
+        jdbc.update("UPDATE push_endpoints SET active = ? WHERE id = ?", active, endpointId);
+    }
+
+    public record Endpoint(UUID id, UUID deviceId, boolean active) { }
+}
