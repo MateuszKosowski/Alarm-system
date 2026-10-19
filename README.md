@@ -19,6 +19,16 @@ API pozwala już zarejestrować instalację telefonu kodem dołączenia i odczyt
 szkołę oraz rolę. Nauczyciel podaje też imię i nazwisko;
 osoba i instalacja są zapisywane w jednej transakcji. Przyjmujemy rejestrację nauczycieli
 w obecności administratora. Kontrakt i przykłady opisuje [API urządzeń](docs/api-urzadzen.md).
+Backend udostępnia również przypisanie tokenu Pushy, kolejkę testów na własny telefon
+i odczyt stanu wysyłki. Konfigurację sekretu i test w Postmanie opisuje
+[wysyłka Pushy z backendu](docs/pushy-backend.md).
+Kolejkę budzą zdarzenia po commicie oraz jednorazowe timery. Pusta kolejka nie jest
+cyklicznie odpytywana; restart i błędy uruchamiają odzyskiwanie, a healthcheck nadzoruje worker.
+
+Docelowy przebieg od utworzenia szkoły, przez QR i rejestrację telefonu,
+po alarm nauczyciela i jego odbiór opisuje
+[szczegółowy model produkcyjny](docs/docelowy-przeplyw-systemu.md).
+Dokument rozróżnia działające elementy od planowanych rozszerzeń.
 
 Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
 [plan Androida](docs/plan-android.md).
@@ -27,6 +37,8 @@ Wybór serwera, obecne limity żądań i lista przygotowania do publicznego wdro
 [środowisko serwerowe i produkcja](docs/produkcja-i-hosting.md).
 Aktualna rekomendacja, wymagania push Android/iOS i kolejność pierwszego wdrożenia:
 [hosting i wdrożenie krok po kroku](docs/hosting-push-i-pierwsze-wdrozenie.md).
+Wybrany wariant bezpłatnych testów u jednego dostawcy — Render z bazą Postgres
+ważną przez 30 dni — opisuje [porównanie darmowego hostingu](docs/darmowy-hosting-testowy.md).
 
 Instrukcję uruchomienia aplikacji, podział kodu i przykładowe QR opisuje
 [README aplikacji mobilnej](mobile/README.md). [Kody do lokalnych prób](mobile/demo/index.html)
@@ -314,3 +326,17 @@ docker stop alarm-tests
 Zatrzymanie tego kontenera usuwa jego testową bazę. Aby uruchomić tylko testy jednostkowe
 bez PostgreSQL, użyj w katalogu `backend` polecenia
 `.\mvnw.cmd -B -ntp '-Dtest=*Test' test`.
+
+## Sprawdzanie sekretów przed publikacją
+
+Po zainstalowaniu Gitleaks 8.30.1 lub nowszego sprawdź całą historię i przygotowane zmiany:
+
+```powershell
+gitleaks git . --log-opts="--all --full-history" --redact=100
+gitleaks git . --staged --redact=100
+```
+
+Konfiguracja `.gitleaks.toml` zachowuje domyślne reguły skanera. Wyjątek obejmuje
+wyłącznie konkretny, deterministyczny klucz MFA we wskazanych plikach testowych;
+pozostałe wartości w tych plikach nadal podlegają skanowaniu. Lokalny `.env`,
+klucze podpisu i prywatne dane dostępowe pozostają poza repozytorium.

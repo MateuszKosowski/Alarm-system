@@ -1,5 +1,53 @@
 # Plan następnych kroków — Android
 
+## Ustalenie na następną sesję — 19.10.2026
+
+Na prośbę użytkownika dalsza implementacja zostaje na następną sesję.
+Najbliższy zakres: połączenie aplikacji mobilnej z prawdziwym API oraz przygotowanie
+backendu do wdrożenia na serwerze. Poniższe ustalenie aktualizuje starszą kolejność etapów.
+
+**Potwierdzony stan:** użytkownik wykonał dołączenie i rejestrację tokenu w Postmanie,
+a następnie potwierdził odebranie testu na telefonie wysłanego ścieżką
+backend w Dockerze → Pushy → Android. Backend ma autoryzowane API tokenu Pushy,
+kolejkę testów z retry i wygasaniem oraz limity token bucket. Sama mobilka nadal
+nie wykonuje automatycznie dołączenia ani rejestracji w naszym API.
+Po świeżej instalacji odbiór Pushy trzeba świadomie włączyć w aplikacji.
+Kolejka działa zdarzeniowo: uruchomienie po commicie, timery ponowień,
+odzyskiwanie po starcie i błędach oraz nadzór workera przez healthcheck.
+Bez zadań nie wykonuje cyklicznych zapytań do kolejki.
+
+Następna sesja:
+
+1. **Konfiguracja adresu API.** Jedno centralne źródło konfiguracji z adresami dla
+   środowisk lokalnego, testowego i produkcyjnego, przekazywanymi przy uruchomieniu
+   lub budowaniu aplikacji. Bez adresów zaszytych w ekranach i serwisach.
+   Produkcja korzysta z HTTPS. Adres pochodzący z QR nie może dowolnie zmieniać
+   serwera, któremu aplikacja wysyła kod dołączenia lub prywatny token.
+2. **Rzeczywista ścieżka mobilna.** Skan QR, weryfikacja zaproszenia i danych szkoły
+   oraz roli po stronie backendu, formularz nauczyciela, dołączenie, bezpieczny zapis
+   tokenu API, odtworzenie szkoły po uruchomieniu. Przypisanie do szkoły wynika z API;
+   produkcyjny przebieg nie korzysta z demonstracyjnych zaproszeń ani pozornego sukcesu.
+3. **Automatyczne powiązanie Pushy.** Po świadomym włączeniu odbioru zapisać aktualny
+   token telefonu w backendzie, obsłużyć ponowienie, rotację i reinstalację.
+   Dopiąć opuszczenie szkoły z potwierdzeniem po 5 s oraz unieważnieniem dostępu
+   i wyłączeniem trasy na serwerze. Klucz konta Pushy pozostaje wyłącznie w backendzie.
+4. **Przygotowanie wdrożenia backendu.** Sprawdzić konfigurację Compose/Caddy,
+   domenę i HTTPS, prywatną bazę, sekrety serwera, migracje zachowujące dane,
+   kopie zapasowe wraz z odtworzeniem, healthchecki, monitoring i logowanie bez sekretów.
+   Przygotować krótką instrukcję pierwszego wdrożenia, aktualizacji i wycofania wersji.
+5. **Test całości i uruchomienie serwera.** Wybrać konkretny hosting, a następnie
+   sprawdzić QR → API → zapis instalacji i tokenu → test Pushy na telefonie,
+   również poza lokalną siecią. Podpis wydania Androida i konfiguracja środowiska
+   mają umożliwiać powtarzalną budowę. Wdrożenie testowego odbioru nie oznacza jeszcze
+   gotowego produkcyjnego systemu alarmów szkolnych — prawdziwe alarmy pozostają osobnym etapem.
+
+Kryterium najbliższego etapu: nowa instalacja aplikacji przechodzi rzeczywiste
+dołączenie i test powiadomienia bez ręcznego wykonywania żądań w Postmanie,
+a zmianę środowiska obsługuje konfiguracja. Nie kupujemy hostingu ani nie wdrażamy
+niczego w ramach samego zapisania tego planu.
+
+## Dotychczasowy plan i dalsze etapy
+
 Teraz budujemy wersję na Androida i sprawdzamy ją na Twoim telefonie. iOS wraca do zakresu po uruchomieniu Androida. Proponowany Flutter pozwoli wykorzystać wspólny interfejs i logikę przy późniejszej wersji na iPhone’a; integracje systemowe nadal wymagają pracy dla każdej platformy.
 
 Gotowe są: panel właściciela systemu z hasłem i 2FA, tworzenie szkół i QR, podgląd tabel, API dołączania instalacji, migracje PostgreSQL oraz Docker z konfiguracją Caddy. Jest lokalna aplikacja mobilna; brakuje jej integracji z API, API alarmów i procesu wysyłającego powiadomienia.
