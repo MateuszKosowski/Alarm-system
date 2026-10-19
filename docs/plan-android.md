@@ -1,5 +1,12 @@
 # Plan następnych kroków — Android
 
+## Aktualizacja wdrożenia — 20.10.2026
+
+Backend i panel z hasłem oraz 2FA działają na **Render Web Service Free**;
+baza to **Render Postgres Free**, w regionie Frankfurt. HTTPS obsługuje Render,
+a Compose pozostaje środowiskiem lokalnym. [Konfiguracja](darmowy-hosting-testowy.md).
+Najbliższy cel to integracja mobilnej ścieżki QR → API → Pushy z tym backendem.
+
 ## Ustalenie na następną sesję — 19.10.2026
 
 Na prośbę użytkownika dalsza implementacja zostaje na następną sesję.
@@ -31,11 +38,11 @@ Następna sesja:
    token telefonu w backendzie, obsłużyć ponowienie, rotację i reinstalację.
    Dopiąć opuszczenie szkoły z potwierdzeniem po 5 s oraz unieważnieniem dostępu
    i wyłączeniem trasy na serwerze. Klucz konta Pushy pozostaje wyłącznie w backendzie.
-4. **Przygotowanie wdrożenia backendu.** Sprawdzić konfigurację Compose/Caddy,
-   domenę i HTTPS, prywatną bazę, sekrety serwera, migracje zachowujące dane,
+4. **Sprawdzenie wdrożenia backendu.** Zweryfikować HTTPS i proxy Render,
+   połączenie z bazą, sekrety serwera, migracje zachowujące dane,
    kopie zapasowe wraz z odtworzeniem, healthchecki, monitoring i logowanie bez sekretów.
    Przygotować krótką instrukcję pierwszego wdrożenia, aktualizacji i wycofania wersji.
-5. **Test całości i uruchomienie serwera.** Wybrać konkretny hosting, a następnie
+5. **Test całości na Renderze.** Na uruchomionym backendzie
    sprawdzić QR → API → zapis instalacji i tokenu → test Pushy na telefonie,
    również poza lokalną siecią. Podpis wydania Androida i konfiguracja środowiska
    mają umożliwiać powtarzalną budowę. Wdrożenie testowego odbioru nie oznacza jeszcze
@@ -50,7 +57,7 @@ niczego w ramach samego zapisania tego planu.
 
 Teraz budujemy wersję na Androida i sprawdzamy ją na Twoim telefonie. iOS wraca do zakresu po uruchomieniu Androida. Proponowany Flutter pozwoli wykorzystać wspólny interfejs i logikę przy późniejszej wersji na iPhone’a; integracje systemowe nadal wymagają pracy dla każdej platformy.
 
-Gotowe są: panel właściciela systemu z hasłem i 2FA, tworzenie szkół i QR, podgląd tabel, API dołączania instalacji, migracje PostgreSQL oraz Docker z konfiguracją Caddy. Jest lokalna aplikacja mobilna; brakuje jej integracji z API, API alarmów i procesu wysyłającego powiadomienia.
+Gotowe są: panel właściciela systemu z hasłem i 2FA, tworzenie szkół i QR, podgląd tabel, API dołączania instalacji, migracje PostgreSQL, Docker i wdrożenie testowe na Renderze. Jest lokalna aplikacja mobilna; brakuje jej integracji z API, API alarmów i procesu wysyłającego powiadomienia.
 
 Równolegle z pierwszym krokiem trzeba rozstrzygnąć kanał push na Androidzie. Google zabrania używania FCM do alarmów zagrożenia i innych zastosowań, których awaria może skutkować obrażeniami lub śmiercią. Wybór dostawcy i potwierdzenie dopuszczalności tego zastosowania poprzedzają implementację rzeczywistej wysyłki. Nie blokuje to QR ani dołączania do szkoły. [Dokumentacja FCM](https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-priority#life_critical_use_cases).
 
@@ -90,7 +97,7 @@ Równolegle z pierwszym krokiem trzeba rozstrzygnąć kanał push na Androidzie.
 
 3. **Serwer testowy z trwałym adresem HTTPS.**
 
-   Wybieramy małą VM w Polsce oraz domenę lub adres umożliwiający poprawny HTTPS. Uruchamiamy przygotowany Docker Compose: backend, PostgreSQL i Caddy. Telefon korzysta z jednego adresu także poza domową siecią. Serwer testowy wdrażamy przed zdalnymi testami push; dostawcę, koszt i domenę ustalamy w zadaniu wdrożenia.
+   **Uruchomiony na Renderze.** Backend i baza są osobnymi usługami Free we Frankfurcie. Publiczny adres i HTTPS zapewnia platforma; Compose służy do pracy lokalnej. Do sprawdzenia pozostają integracja telefonu przez LTE, limity za proxy, restart i wybudzanie. Darmowa baza wygasa po 30 dniach.
 
    Gotowe, gdy dołączenie działa z telefonu przez internet i HTTPS, a baza nie jest publicznie dostępna.
 

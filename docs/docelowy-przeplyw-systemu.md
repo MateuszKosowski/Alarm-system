@@ -44,7 +44,7 @@ Przyjęcie wysyłki przez Pushy nie oznacza, że każdy człowiek zobaczył lub 
 
 ```mermaid
 flowchart LR
-    Admin[Administrator w przeglądarce] -->|HTTPS, sesja i 2FA| Proxy[Caddy]
+    Admin[Administrator w przeglądarce] -->|HTTPS, sesja i 2FA| Proxy[Proxy HTTPS Render]
     App[Aplikacja Flutter] -->|HTTPS, token instalacji| Proxy
     Proxy --> Backend[Spring Boot]
     Backend <--> DB[(PostgreSQL)]
@@ -61,7 +61,12 @@ flowchart LR
 - **Backend** rozstrzyga szkołę, rolę, uprawnienia, aktualny stan alarmu i listę odbiorców.
 - **PostgreSQL** przechowuje trwały stan. Zamknięcie aplikacji lub restart backendu nie usuwa kolejki.
 - **Pushy** zapewnia transport wiadomości na zarejestrowane telefony.
-- **Caddy** przyjmuje publiczne HTTPS. Baza i port administracyjny Actuatora pozostają prywatne.
+- **Render** przyjmuje publiczne HTTPS i przekazuje ruch do kontenera backendu.
+  Backend łączy się z Render Postgres przez sieć prywatną; port Actuatora nie jest publikowany.
+
+Diagram używa infrastruktury obecnego wdrożenia testowego. Render zarządza
+[certyfikatami HTTPS](https://render.com/docs/tls); wymagania przyszłego środowiska
+produkcyjnego opisuje [lista produkcyjna](produkcja-i-hosting.md).
 
 Telefon wykonuje żądania do naszego API, ale nie utrzymuje własnego połączenia
 z backendem jako jedynego mechanizmu pobudzenia w tle. Odbiór Pushy działa osobno

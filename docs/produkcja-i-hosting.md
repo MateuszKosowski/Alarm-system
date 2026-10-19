@@ -1,22 +1,25 @@
 # Środowisko serwerowe i gotowość do produkcji
 
-Stan kodu i ofert sprawdzony: **17 października 2026 r.**
+Konfiguracja wdrożenia zaktualizowana: **20 października 2026 r.**
+Porównanie starszych ofert VPS na końcu pochodzi z **17 października 2026 r.**
 
 ## Co robimy teraz
 
-Można już uruchomić publiczny serwer **testowy** z HTTPS. Następny cel to połączenie
-telefonu z API i rzeczywiste dołączenie instalacji do szkoły. Obecna aplikacja
-zapamiętuje przypisanie lokalnie; nie komunikuje się z backendem i nie odbiera push.
+Backend i panel z hasłem oraz 2FA działają na **Render Web Service Free**;
+baza to **Render Postgres Free**, w tym samym regionie Frankfurt.
+HTTPS, certyfikaty i publiczny adres obsługuje Render. Lokalny `compose.yaml`
+uruchamia tylko backend i PostgreSQL. Konfigurację opisuje [hosting testowy](darmowy-hosting-testowy.md).
 
-Limitowanie żądań należy przygotować i sprawdzić **przed wystawieniem API do
-internetu**. Logikę testujemy lokalnie, a konfigurację adresu klienta, proxy i progi
-sprawdzamy ponownie na docelowym serwerze. Nie czekamy z tym na rzeczywistych uczniów.
+Następny cel to połączenie aplikacji mobilnej z API i rzeczywiste dołączenie
+instalacji do szkoły. Odbiór testu Pushy działa na Androidzie; aplikacja nie wykonuje
+jeszcze automatycznie dołączenia i rejestracji tokenu w naszym API.
 
-Serwer testowy nie oznacza gotowości do obsługi rzeczywistych alarmów. Na początek
-wystarczy jedna VM Linux z Docker Compose: Caddy, backend i PostgreSQL.
-Celowałbym w **2 vCPU, 4 GB RAM i 40–60 GB SSD/NVMe**. To punkt startowy do testów,
-nie deklaracja pojemności produkcyjnej. Obraz aplikacji najlepiej budować lokalnie
-lub w CI i wdrażać gotowy; kompilacja Javy na VM konkuruje o pamięć z bazą i aplikacją.
+Limity żądań są zaimplementowane. Na Renderze pozostaje sprawdzić adres klienta
+za proxy, odporność na podrobione nagłówki i progi dla wspólnego szkolnego Wi-Fi.
+
+Darmowy backend może się usypiać, a darmowa baza wygasa po 30 dniach i nie ma
+zarządzanych backupów. Udane wdrożenie testowe nie oznacza gotowości do obsługi
+rzeczywistych alarmów szkolnych. [Ograniczenia Free](https://render.com/docs/free).
 
 ## Zabezpieczenia, które już są
 
@@ -29,9 +32,9 @@ z lokalnego `.env`.
 | Hasło panelu | Token Bucket: pojemność 20 na IP / 10 na IP + konto / 30 na konto; pojedynczy token wraca co 15 / 30 / 10 sekund. Wszystkie limity sprawdzane atomowo. |
 | Authenticator | Token Bucket na konto: pojemność 5, jeden token co minutę. |
 | Token instalacji | 32 losowe bajty; baza przechowuje hash tokenu. Szkoła i rola wynikają z bazy. |
-| Panel | Hasło i TOTP, CSRF, CSP, timeout sesji, cookies `HttpOnly` i `SameSite=Strict`. Nakładka HTTPS ustawia także `Secure`. |
-| Sieć serwera | `compose.server.yaml` usuwa publikację portów backendu i PostgreSQL. Publiczny jest Caddy na 80/443. |
-| Kontenery | Backend działa bez roota, ma healthcheck, limit pamięci i łagodne zamykanie; usługi mają restart i baza trwały wolumen. |
+| Panel | Hasło i TOTP, CSRF, CSP, timeout sesji, cookies `HttpOnly` i `SameSite=Strict`. Na Render ustawiamy także `ADMIN_COOKIE_SECURE=true`. |
+| Sieć serwera | Publiczne HTTPS obsługuje proxy Render. Backend korzysta z wewnętrznego adresu bazy; Actuator jest na osobnym porcie. Dostęp zewnętrzny do PostgreSQL ma oddzielne reguły. |
+| Kontenery | Backend działa bez roota, ma healthcheck i łagodne zamykanie. Lokalnie Compose zapewnia limit pamięci, restart i trwały wolumen bazy; na Render zasoby i bazę zapewniają osobne usługi. |
 
 Wiadra startują pełne i uzupełniają się pojedynczymi tokenami, bez cyklicznego resetu.
 Stan jest przechowywany w pamięci jednej instancji i znika przy restarcie.
@@ -41,48 +44,41 @@ budżetu limitów, jeżeli mają obowiązywać dla całego wdrożenia.
 Implementacja: [limiter dołączania](../backend/src/main/java/pl/schoolalarm/backend/security/DeviceJoinAttemptLimiter.java),
 [filtr dołączania](../backend/src/main/java/pl/schoolalarm/backend/security/DeviceJoinAttemptFilter.java),
 [limiter panelu](../backend/src/main/java/pl/schoolalarm/backend/security/AdminAttemptLimiter.java),
-[nakładka serwerowa](../compose.server.yaml).
+[konfiguracja Render](darmowy-hosting-testowy.md).
 
-## Przed publicznym udostępnieniem serwera testowego
+## Sprawdzenie wdrożenia testowego na Render
 
-- [ ] Wybrać VM, aktualnie wspierany Linux, region, publiczny IPv4 oraz domenę lub subdomenę.
-      Dla prostoty: Ubuntu 24.04 LTS, bez panelu hostingowego i dodatkowych usług zarządzanych.
-- [ ] Włączyć 2FA konta u dostawcy; SSH na klucz, ograniczyć dostęp administracyjny,
-      ustawić aktualizacje systemu i zapisać sposób odzyskania dostępu przez konsolę dostawcy.
-- [ ] Ustawić firewall i sprawdzić porty z innej sieci. Publiczne TCP 80/443,
-      UDP 443 tylko dla HTTP/3, SSH według przyjętych ograniczeń. PostgreSQL 5432,
-      backend 8080 i Actuator 8081 nie mogą być publiczne.
-- [ ] Uruchomić oba pliki Compose: `compose.yaml` oraz `compose.server.yaml`,
-      z wersją Compose obsługującą `!reset`. Sprawdzić HTTPS, przekierowanie z HTTP
-      i odnawianie certyfikatu przez Caddy.
-- [ ] Przygotować osobny serwerowy `.env`: nowe losowe hasła, `APP_DOMAIN`,
-      `ACME_EMAIL`, stały `ADMIN_MFA_ENCRYPTION_KEY`. Bez sekretów w Git i logach;
-      plik dostępny tylko dla administratora wdrożenia.
-- [ ] Sprawdzić przez HTTPS logowanie, TOTP, CSRF i cookies `Secure`.
-- [ ] Zweryfikować limity przez Caddy: poprawny adres klienta oraz brak możliwości
+- [x] Backend i PostgreSQL uruchomione na planach Free, w regionie Frankfurt.
+- [x] Panel dostępny przez HTTPS; potwierdzone logowanie hasłem i Authenticator.
+- [ ] Zabezpieczyć konto dostawcy dostępnym 2FA i zapisać sposób odzyskania dostępu.
+- [ ] Sprawdzić cookies `Secure`, CSRF, adres klienta za proxy i brak możliwości
       obejścia limitów podrobionymi `Forwarded` / `X-Forwarded-For`.
-      Backend ma być dostępny wyłącznie przez zaufane proxy.
+- [ ] Zweryfikować reguły zewnętrznego dostępu do PostgreSQL. Backend używa
+      połączenia wewnętrznego; dostęp administracyjny ma osobne ograniczenia IP.
+- [ ] Zachować bezpieczną kopię stałego `ADMIN_MFA_ENCRYPTION_KEY` i sekretów.
+      Prywatne `.env` i `.env.render` nie trafiają do repozytorium ani logów.
+- [ ] Sprawdzić healthcheck na publicznym porcie aplikacji. Obecne `/login`
+      potwierdza dostępność panelu, a nie stan workera i całej drogi push.
 - [ ] Ustalić limity rozmiaru JSON, czasu obsługi i współbieżności oraz ochronę
       pozostałego API przed nadużyciem. Obecnie nie ma ogólnego limitu wszystkich endpointów.
 - [ ] Dobrać limit dołączania do szkolnego Wi-Fi. Wiele telefonów może mieć ten sam
       publiczny IP, więc pojemność 60 i tempo 1 token/s mogą utrudnić wspólne dołączanie klas.
-- [ ] Ustawić rotację logów oraz zewnętrzne sprawdzanie dostępności z powiadomieniem
-      o awarii. Healthcheck kontenera sam nie powiadamia operatora.
-- [ ] Przeprowadzić test połączenia telefonu przez internet, np. przez LTE,
-      oraz kontrolowany restart VM i kontenerów.
-- [ ] Ustalić koszt po zakończeniu próby, sposób anulowania oraz termin migracji
-      lub dalszego opłacenia usługi. Alert kosztowy nie jest twardym limitem wydatków.
+- [ ] Przeprowadzić test telefonu przez LTE, kontrolowany restart i wybudzenie po śnie;
+      sprawdzić trwałość danych, nową sesję panelu i ponowne działanie kolejki.
+- [ ] Sprawdzić logi i pomiar pamięci. Healthcheck sam nie powiadamia operatora o awarii.
+- [ ] Wyeksportować potrzebne dane i ustalić dalsze utrzymanie przed końcem
+      30-dniowego planu bazy. Kontrolować limity transferu i budowania.
 
-Samo skonfigurowanie UFW nie dowodzi zamknięcia portów opublikowanych przez Docker:
-reguły Dockera mogą ominąć filtrowanie UFW. Dlatego ograniczamy publikację portów
-i sprawdzamy dostęp z zewnątrz. [Dokumentacja Docker](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw).
+Źródła: [HTTPS](https://render.com/docs/tls),
+[połączenia i reguły dostępu PostgreSQL](https://render.com/docs/postgresql-creating-connecting),
+[limity Free](https://render.com/docs/free).
 
 Limity żądań są jednym elementem ochrony zasobów; potrzebne są również ograniczenia
 rozmiaru danych, czasu i wykonywanej pracy. [OWASP API4](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/).
 
 ## Przed danymi prawdziwej szkoły i pilotażem alarmów
 
-- [ ] Automatyczna, szyfrowana kopia bazy **poza VM**, ustalona retencja oraz alarm
+- [ ] Automatyczna, szyfrowana kopia bazy **poza usługą PostgreSQL**, ustalona retencja oraz alarm
       po nieudanym backupie. Osobno zabezpieczyć klucz szyfrowania MFA i inne sekrety.
 - [ ] Odtworzyć bazę i MFA na czystym środowisku. Ustalić dopuszczalną utratę danych
       oraz czas przywracania. Snapshot u tego samego dostawcy jest dodatkowym zabezpieczeniem.
@@ -113,7 +109,7 @@ rozmiaru danych, czasu i wykonywanej pracy. [OWASP API4](https://api-security.ow
 - [ ] Uzgodnione zasady dostępu do danych, retencji i usuwania, informacja o prywatności
       oraz role i odpowiednie umowy ze szkołą i dostawcami przetwarzającymi dane.
       [UODO o usługach infrastruktury i powierzeniu](https://www.uodo.gov.pl/pl/673/4488).
-- [ ] Ustalony poziom dostępności. Jedna VM z bazą jest pojedynczym punktem awarii;
+- [ ] Ustalony poziom dostępności. Pojedyncze instancje backendu i bazy nie zapewniają redundancji;
       redundancję i odtwarzanie dobieramy do wymagań prawdziwego wdrożenia szkolnego.
 
 Przed rzeczywistymi alarmami trzeba rozstrzygnąć zgodny z warunkami dostawcy kanał
@@ -121,15 +117,17 @@ push. Google wprost wyklucza użycie FCM do emergency alerts i innych zastosowa�
 których awaria może spowodować obrażenia lub śmierć. Samo uruchomienie serwera tego
 nie rozwiązuje. [FCM — Life critical use cases](https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-priority#life_critical_use_cases).
 
-## Hosting sprawdzony 17.10.2026
+## Archiwalne porównanie VPS — 17.10.2026
 
-Poniższe propozycje służą wyborowi miejsca wdrożenia. Nie utworzono kont,
-nie zamówiono usług ani nie zaakceptowano płatnych zobowiązań.
+Poniższy research dotyczy wcześniejszego wariantu z własnym VPS.
+Nie jest instrukcją obecnego wdrożenia: wybrano Render, a konfiguracja
+samodzielnego hostowania została usunięta z repozytorium. Ceny i dostępność
+pozostają zapisem z 17.10.2026 i wymagają nowego sprawdzenia przed decyzją.
 
 Rozszerzony research push Android/iOS i instrukcja pierwszego wdrożenia:
 [hosting, push i pierwsze wdrożenie](hosting-push-i-pierwsze-wdrozenie.md).
 
-### RapidDC VPS NVMe Rapid — aktualna propozycja prostego miesięcznego testu
+### RapidDC VPS NVMe Rapid — wcześniejsza propozycja miesięcznego testu
 
 - **2 vCPU, 4 GB RAM, 50 GB NVMe, publiczny IPv4**, dane w Polsce.
 - Regularnie **49,19 zł brutto/mies.**; kod `PROMONVME20` daje **39,35 zł brutto**
@@ -202,7 +200,7 @@ Rozszerzony research push Android/iOS i instrukcja pierwszego wdrożenia:
   Darmowy FROG ma 256 MB RAM / 3 GB dysku; nie odpowiada naszemu zestawowi Java,
   PostgreSQL i Docker Compose ani założeniu serwera w Polsce. [Oferta](https://mikr.us/).
 
-## Proponowana decyzja
+## Wcześniejsza propozycja VPS
 
 Jeśli wolimy prosty miesięczny VPS: **RapidDC VPS NVMe Rapid na jeden miesiąc**,
 po sprawdzeniu systemu, dostępności i kwoty w koszyku. Jeśli priorytetem jest

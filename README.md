@@ -35,7 +35,7 @@ Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
 
 Wybór serwera, obecne limity żądań i lista przygotowania do publicznego wdrożenia:
 [środowisko serwerowe i produkcja](docs/produkcja-i-hosting.md).
-Aktualna rekomendacja, wymagania push Android/iOS i kolejność pierwszego wdrożenia:
+Wymagania push Android/iOS i kolejność integracji po wdrożeniu:
 [hosting i wdrożenie krok po kroku](docs/hosting-push-i-pierwsze-wdrozenie.md).
 Wybrany wariant bezpłatnych testów u jednego dostawcy — Render z bazą Postgres
 ważną przez 30 dni — opisuje [porównanie darmowego hostingu](docs/darmowy-hosting-testowy.md).
@@ -240,26 +240,26 @@ Następne logowanie nadal wymaga hasła i ponownego skonfigurowania Authenticato
 Nie usuwaj całej tabeli ani rekordów innych administratorów. Zmiana `APP_PASSWORD`
 nie resetuje zapisanej konfiguracji MFA.
 
-## Opcjonalne uruchomienie z HTTPS
+## Wdrożenie testowe na Render
 
-Na przygotowanym serwerze nakładka `compose.server.yaml` dodaje Caddy i usuwa publikację
-portów backendu oraz PostgreSQL. Wymaga Compose obsługującego znacznik `!reset`.
-Ustaw w `.env` własne `APP_DOMAIN`, `ACME_EMAIL` i silne hasła.
-DNS domeny musi wskazywać serwer, a porty TCP 80/443 muszą być dostępne z internetu;
-UDP 443 służy HTTP/3. Caddy korzysta z `infra/caddy/Caddyfile`.
+Backend działa jako **Render Web Service / Docker / Free**, a PostgreSQL jako osobna
+usługa **Render Postgres Free**, obie we Frankfurcie. Render buduje obraz z repozytorium:
+Root Directory `backend`, Dockerfile Path `./Dockerfile`, Docker Build Context `.`.
+`compose.yaml` służy do pracy lokalnej.
 
-```powershell
-docker compose -f compose.yaml -f compose.server.yaml up --build -d --wait
-```
+Render obsługuje publiczne HTTPS, przekierowanie z HTTP i odnawianie certyfikatów.
+W zmiennych backendu ustaw `SERVER_PORT=10000`, `SERVER_ADDRESS=0.0.0.0`,
+`SERVER_FORWARD_HEADERS_STRATEGY=framework` i `ADMIN_COOKIE_SECURE=true`.
+Lokalnie przy HTTP pozostaw `ADMIN_COOKIE_SECURE=false`.
+Panel nadal wymaga hasła i Authenticatora; ciasteczko sesji ma `HttpOnly` i `SameSite=Strict`.
+[HTTPS na Render](https://render.com/docs/tls).
 
-Panel będzie dostępny przez `https://<APP_DOMAIN>/admin`; Caddy obsłuży certyfikat HTTPS.
-W nakładce backend używa `SERVER_FORWARD_HEADERS_STRATEGY=framework` dla adresów za proxy.
-Caddy usuwa wejściowe `Forwarded` i `X-Forwarded-Prefix`, a nagłówki `X-Forwarded-*`
-określające adres klienta generuje sam. Backend powinien być osiągalny tylko przez to proxy.
-Nakładka ustawia także `ADMIN_COOKIE_SECURE=true`, dzięki czemu ciasteczko sesji jest
-przesyłane wyłącznie przez HTTPS. Lokalnie pozostaw tę opcję wyłączoną, jeśli używasz HTTP.
-Ciasteczko sesji ma również `HttpOnly` i `SameSite=Strict`. Dostęp poza komputerem lokalnym
-powinien korzystać z HTTPS; nie publikuj bezpośrednio portów PostgreSQL ani backendu.
+`DB_URL` wskazuje wewnętrzny host Render i dokładną wartość pola **Database**,
+która może różnić się od nazwy usługi. Hasła i klucze wprowadź w **Environment**;
+prywatne pliki `.env` i `.env.render` pozostają poza Git.
+Wstępny platformowy Health Check Path to `/login`; Actuator działa osobno na porcie `8081`.
+Szczegóły konfiguracji, ograniczenia Free i dalsze sprawdzenia opisuje
+[hosting testowy](docs/darmowy-hosting-testowy.md).
 
 ## Konfiguracja działania
 

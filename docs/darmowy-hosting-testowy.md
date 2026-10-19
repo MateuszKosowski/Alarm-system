@@ -14,10 +14,10 @@ dane. Render obsługuje Dockerfile, a HTTPS i adres aplikacji dostarcza platform
 [Docker na Render](https://render.com/docs/docker),
 [adres i port usługi](https://render.com/docs/web-services).
 
-Właściciel utworzył już bazę `school-alarm-db` (PostgreSQL 18, Frankfurt, Free),
-ze statusem Available. Backend pozostaje do wdrożenia. Nie potwierdzono jeszcze,
-że zmieści się w 512 MB RAM; limit 1 GB w naszym Compose nie jest pomiarem
-rzeczywistego zużycia. Wariant **Render + Aiven** pozostaje alternatywą, jeśli
+Backend i panel działają na Renderze od **20.10.2026**. Potwierdzono start,
+migracje i logowanie z 2FA; baza `school-alarm-db` to PostgreSQL 18, Frankfurt, Free.
+To potwierdza uruchomienie w planie 512 MB, lecz nie jest testem obciążeniowym
+ani pomiarem pojemności systemu. Wariant **Render + Aiven** pozostaje alternatywą, jeśli
 ważniejsza okaże się baza bez 30-dniowego terminu niż wspólny dostawca.
 
 Render deklaruje dostęp bez karty dla prototypów. Aiven również pozwala utworzyć
@@ -142,21 +142,19 @@ RAM, CPU, godzin, transferu i minut budowania. Nie zalecam sztucznego
 podtrzymywania aktywności: dla naszych testów sen ogranicza zużycie backendu
 oraz odpytywanie zewnętrznej bazy.
 
-## Jak wyglądałoby pierwsze wdrożenie
+## Konfiguracja wdrożenia na Render
 
-To plan przygotowania, a nie wykonana konfiguracja serwera.
-
-1. Baza **Render Postgres Free** jest już utworzona. Do konfiguracji backendu
-   użyć jej wewnętrznego hosta, portu, nazwy bazy, użytkownika i hasła.
-2. Utworzyć **Render Web Service / Docker / Free**, podłączyć repozytorium.
-   Przy kontekście głównego katalogu ustawić Dockerfile `backend/Dockerfile`
-   i Docker context `backend`. Alternatywnie można wskazać gotowy obraz.
-3. Wybrać **Frankfurt**, ten sam region co baza, aby użyć połączenia prywatnego.
-4. Wprowadzić konfigurację jako zmienne i sekrety usługi, według tabeli poniżej.
-   Platforma zastępuje serwerowy Caddy i uruchamia kontener backendu; PostgreSQL
-   jest osobną usługą Render. Compose pozostaje opisem środowiska lokalnego/VM.
-5. Dopasować healthcheck, pamięć i nagłówki proxy. Wykonać pomiar, zanim uznamy
-   wariant 512 MB za działający.
+1. **Render Postgres Free**, PostgreSQL 18, Frankfurt. Backend używa wewnętrznego
+   hosta i dokładnej nazwy z pola **Database**, wraz z użytkownikiem i hasłem.
+2. **Render Web Service / Docker / Free**, repozytorium projektu, gałąź `main`.
+   Root Directory: `backend`; Dockerfile Path: `./Dockerfile`; Docker Build Context: `.`.
+3. Region **Frankfurt**, ten sam co baza, umożliwia połączenie wewnętrzne.
+4. Konfiguracja i sekrety są ustawione w Environment backendu, według tabeli poniżej.
+   Render uruchamia kontener backendu i obsługuje publiczne HTTPS; PostgreSQL jest
+   osobną usługą. Compose pozostaje opisem środowiska lokalnego.
+5. Aplikacja nasłuchuje na `0.0.0.0:10000`. Wstępny Health Check Path to `/login`;
+   Actuator pozostaje na osobnym porcie `8081`. Start i logowanie z 2FA są potwierdzone;
+   testy obciążenia, restartu, wybudzania i całej drogi push pozostają do wykonania.
 
 Podstawa konfiguracji: [Dockerfile i kontekst](https://render.com/docs/blueprint-spec),
 [regiony](https://render.com/docs/regions),
@@ -164,7 +162,7 @@ Podstawa konfiguracji: [Dockerfile i kontekst](https://render.com/docs/blueprint
 
 | Ustawienie | Wartość lub sposób wyboru |
 |---|---|
-| `DB_URL` | Adres **JDBC** `jdbc:postgresql://HOST_WEWNETRZNY:5432/alarm?sslmode=require`; nie zwykły URI `postgres://`. Wewnętrzne certyfikaty Render nie obsługują `verify-full`. |
+| `DB_URL` | Adres **JDBC** `jdbc:postgresql://HOST_WEWNETRZNY:5432/NAZWA_BAZY_Z_RENDER?sslmode=require`; nie zwykły URI `postgres://`. Nazwę skopiować z pola **Database**, nie Name; może zawierać dopisek. Wewnętrzne certyfikaty Render nie obsługują `verify-full`. |
 | `DB_USERNAME`, `DB_PASSWORD` | Dane bazy Render; jako sekrety. |
 | `APP_USER`, `APP_PASSWORD` | Osobne dane panelu testowego. |
 | `ADMIN_MFA_ENCRYPTION_KEY` | Stały klucz wdrożenia; przy przenoszeniu istniejącej bazy zachować odpowiadający jej klucz. |
@@ -212,6 +210,6 @@ się priorytet dotyczący wspólnego konta lub terminu ważności bazy. Jeżeli 
 w 512 MB, nie ma potwierdzonego w tym porównaniu równie prostego wariantu
 bez karty, który dawałby więcej RAM na stały kontener naszej aplikacji.
 
-Konto Render i baza są już utworzone przez właściciela. Backend nie został jeszcze
-wdrożony. Poprzednie dokumenty o płatnych VPS dotyczą innego budżetu; ten dokument
-uzupełnia je o wariant darmowych testów.
+Backend, baza i panel z 2FA są uruchomione. Przed szerszymi testami pozostają
+pomiary oraz sprawdzenia wymienione powyżej. Starsze porównania VPS zachowano
+jako research; konfiguracja samodzielnego hostowania nie jest częścią projektu.

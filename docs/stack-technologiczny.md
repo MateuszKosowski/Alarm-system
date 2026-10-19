@@ -86,18 +86,20 @@ Time Sensitive respektuje ustawienia Focus, wyciszenia, głośności i wibracji;
 - Logi audytowe obejmują nadanie ról, uruchomienie i odwołanie; nie zapisują poświadczeń ani pełnych tokenów push.
 - Testy: JUnit + Testcontainers dla uprawnień i stanu alarmu oraz testy powiadomień/widgetów na fizycznych telefonach obu platform.
 
-## Docker i propozycja serwera
+## Docker i hosting testowy
 
-- Lokalnie: **Docker Compose** z usługami `backend` i `postgres`; nakładka serwerowa dodaje `caddy`.
-- **Caddy** obsługuje HTTPS i odnawianie certyfikatów; dostęp z zewnątrz tylko przez HTTPS.
-- Serwer testowy: jedna VM Linux **w Polsce**, ze stałym adresem HTTPS.
-  Dostawcę, warunki próby, koszt i domenę wybieramy przy zadaniu wdrożenia.
-- Rozmiar VM dobieramy do testów; konfigurację produkcyjną weryfikujemy obciążeniem.
-- PostgreSQL w prywatnej sieci Compose, trwały wolumen; backup bazy poza VM i sprawdzona procedura odtworzenia.
-- Monitoring dostępności API, błędów wysyłki, wieku outbox i wykonania backupów; Spring Boot Actuator.
-- Sekrety dostarczane poza repozytorium; obrazy i wdrożenia automatyzowane przez CI.
-- Jedna VM i lokalna baza stanowią pojedynczy punkt awarii. Większe wdrożenie wymaga redundancji i osobnego projektu utrzymania.
-- Hosting jest propozycją do potwierdzenia warunków danego zastosowania; dokument nie zamawia ani nie konfiguruje płatnych zasobów.
+- Lokalnie: **Docker Compose** z usługami `backend` i `postgres`, baza w trwałym wolumenie.
+- Wdrożenie testowe: **Render Web Service Free + Render Postgres Free**, Frankfurt.
+  Render buduje `backend/Dockerfile`; Compose pozostaje konfiguracją lokalną.
+- Render obsługuje publiczne HTTPS i odnawianie certyfikatów.
+- Backend korzysta z wewnętrznego adresu PostgreSQL; restart kontenera nie usuwa bazy.
+- Port HTTP kontenera aplikacji to `10000`, a Actuator pozostaje na osobnym porcie `8081`.
+- Sekrety ustawiamy w Environment na Renderze, poza repozytorium.
+- Darmowy backend może się usypiać, a darmowa baza wygasa po 30 dniach.
+  Wdrożenie służy do testów, a nie do obsługi rzeczywistych alarmów szkolnych.
+- Pojemność, monitoring, backup i odtworzenie przyszłej produkcji wymagają osobnej weryfikacji.
+
+Konfiguracja i ograniczenia: [hosting testowy](darmowy-hosting-testowy.md).
 
 ## Warunek wyboru produkcyjnego push
 

@@ -6,7 +6,17 @@ gotowość do prawdziwych alarmów opisuje [lista produkcyjna](produkcja-i-hosti
 
 Uzupełnienie **18.10.2026**: systemowe kanały push Androida i zakres ich dostępności.
 
-## Rekomendacja hostingu
+## Aktualne wdrożenie — 20.10.2026
+
+Wybrano **Render Web Service Free + Render Postgres Free**, Frankfurt.
+Backend i panel z 2FA są uruchomione. Publiczne HTTPS i certyfikaty obsługuje Render;
+Compose służy wyłącznie do uruchomienia lokalnego.
+Konfiguracja i ograniczenia: [hosting testowy](darmowy-hosting-testowy.md).
+
+## Archiwalny research VPS — 17.10.2026
+
+Poniższe porównanie zachowuje wcześniejsze ustalenia i nie opisuje obecnego wdrożenia.
+Samodzielne hostowanie na VPS wymagałoby nowej konfiguracji infrastruktury.
 
 Na pierwszy miesiąc wybrałbym **RapidDC, VPS NVMe Rapid**: 2 vCPU, 4 GB RAM,
 50 GB NVMe, publiczny IPv4. Cena regularna: **49,19 zł brutto/mies.**;
@@ -46,14 +56,14 @@ Dlatego tych opcji nie wybieram jako najprostszej ścieżki dzisiaj.
 
 ## Co działa na serwerze, a co na telefonie
 
-Ten sam Linux VPS obsługuje Androida i iPhone'a. Uruchamiamy na nim nasz backend,
-panel administracyjny, PostgreSQL oraz Caddy. Do wysyłania push backend łączy się
+Ten sam backend może obsługiwać Androida i iPhone'a. Na Renderze uruchamiamy
+kontener z API i panelem oraz osobną usługę PostgreSQL. Do wysyłania push backend łączy się
 z usługą dostawcy. iOS korzysta z APNs Apple; backend może rozmawiać z APNs
 przez HTTP/2 i TLS z Linuksa. [Połączenie z APNs](https://developer.apple.com/documentation/usernotifications/establishing-a-connection-to-apns).
 
 ```mermaid
 flowchart TD
-    T[Telefon nauczyciela] -->|HTTPS: uruchom alarm| B[Backend Java na VPS]
+    T[Telefon nauczyciela] -->|HTTPS: uruchom alarm| B[Backend Java na Render]
     B -->|Transakcja: zdarzenie i zadania wysyłki| D[(PostgreSQL)]
     D --> W[Worker wysyłający powiadomienia]
     W --> P[Transport Androida: do wyboru]
@@ -168,116 +178,39 @@ kilkugodzinny bezruch, tło, restart, Wi-Fi/LTE, oszczędzanie energii i cofnię
 zgody. Rejestrujemy opóźnienia i niedoręczenia. Dopiero wynik pozwoli ocenić,
 czy wymagany sposób działania i dodatkowa konfiguracja są akceptowalne.
 
-Tę próbę można zacząć **jeszcze przed zakupem VPS**: integrujemy SDK na jednym
+Tę próbę można zacząć **niezależnie od hostingu backendu**: integrujemy SDK na jednym
 telefonie i wysyłamy powiadomienie z panelu Pushy. Serwer nie jest do tego
-potrzebny. Pozwala to sprawdzić największą niewiadomą przed płatnym wdrożeniem.
+potrzebny. Pozwala to sprawdzić największą niewiadomą przed integracją z naszym API.
 [Wysyłka testowa](https://pushy.me/docs/additional-platforms/flutter#send-test-notification).
 
-## Pierwsze wdrożenie krok po kroku
+## Wdrożenie na Render i dalsza integracja
 
-### 1. Konto, maszyna i adres
+### 1. Backend, baza i HTTPS
 
-1. Wejdź na ofertę **VPS NVMe** RapidDC i wybierz **Rapid**, okres **1 miesiąc**.
-2. Sprawdź parametry, cenę po promocji oraz dostępny Ubuntu 24.04 LTS. Nie wybieraj
-   panelu DirectAdmin/cPanel ani licencji Windows do naszego zestawu.
-3. Utwórz konto i zabezpiecz je dostępnym 2FA. Przygotuj osobny klucz SSH na Windows;
-   do dostawcy trafia tylko klucz **publiczny**, prywatny zostaje na komputerze.
-4. Po uruchomieniu zapisz publiczny IPv4 i login SSH podany przez dostawcę.
-5. Zapewnij domenę albo subdomenę domeny, którą już masz. W DNS ustaw rekord `A`,
-   np. `test.twojadomena.pl` → IPv4 VPS. Koszt domeny jest osobny. Rekord `AAAA`
-   dodajemy dopiero przy poprawnie skonfigurowanym IPv6.
+Backend działa jako **Web Service / Docker / Free**, a baza jako **Postgres Free**,
+w regionie Frankfurt. Render korzysta z repozytorium i gałęzi `main`:
+Root Directory `backend`, Dockerfile Path `./Dockerfile`, Docker Build Context `.`.
+Nie przesyłamy ręcznie obrazu ani plików Compose na serwer.
 
-### 2. Linux i Docker
+Render zapewnia adres aplikacji, HTTPS i odnawianie certyfikatów.
+Sekrety oraz opcje JVM są ustawiane w Environment usługi. Zachowujemy stały
+`ADMIN_MFA_ENCRYPTION_KEY`, `ADMIN_COOKIE_SECURE=true` i konfigurację nagłówków proxy.
+Dokładna nazwa bazy w `DB_URL` pochodzi z pola **Database** w panelu PostgreSQL.
+Pełna tabela ustawień: [konfiguracja Render](darmowy-hosting-testowy.md#konfiguracja-wdrożenia-na-render).
 
-Z PowerShell połącz się z serwerem, podstawiając login i adres:
+Wdrożenie i logowanie z 2FA zostały potwierdzone. Dalsze sprawdzenia obejmują
+limity przez proxy, restart, wybudzanie i test push na telefonie przez LTE.
+Przed końcem 30-dniowego planu PostgreSQL trzeba wyeksportować potrzebne dane
+i zdecydować o dalszym utrzymaniu. [Lista sprawdzeń](produkcja-i-hosting.md).
 
-```powershell
-ssh LOGIN@ADRES_IP
-```
+### 2. Aktualizacja i restart
 
-Na serwerze aktualizujemy system i instalujemy Docker Engine oraz aktualny plugin
-Compose **z oficjalnego repozytorium Dockera**. Procedura obejmuje dodanie klucza
-i repozytorium, następnie instalację pakietów. Na VPS nie potrzebujemy JDK,
-Mavena, Fluttera ani Android Studio. [Instrukcja Docker dla Ubuntu](https://docs.docker.com/engine/install/ubuntu/).
+Przy włączonym auto-deploy zmiana backendu wypchnięta na `main` uruchamia budowę
+i wdrożenie. W panelu Manual Deploy dostępne są też Deploy latest commit,
+Clear build cache & deploy i Restart service. Żadna z tych operacji nie zeruje
+osobnej bazy PostgreSQL. [Wdrożenia Render](https://render.com/docs/deploys).
 
-Ustawiamy firewall: TCP 80/443 publiczne, SSH ograniczone według możliwości
-operatora; UDP 443 dla HTTP/3 jest opcjonalne. Porty 5432, 8080 i 8081 nie mogą
-być publiczne. Reguły Dockera mogą omijać UFW, dlatego sprawdzamy też publikację
-portów i dostęp z zewnątrz. [Docker i firewall](https://docs.docker.com/engine/install/ubuntu/#firewall-limitations).
-
-### 3. Obraz aplikacji z Windows
-
-Po przejściu wymaganych testów budujemy obraz dla x86_64 w Docker Desktop:
-
-```powershell
-Set-Location 'E:\Java\Projects\Alarm'
-docker compose build backend
-docker image save -o "$env:TEMP\alarmsystem-backend.tar" school-alarm/backend:local
-```
-
-Nie uruchamia to kontenerów aplikacji. Dockerfile pomija testy podczas budowy,
-dlatego testy muszą być osobnym krokiem przed wdrożeniem.
-
-Na VPS przygotowujemy katalog wdrożenia, np. `~/alarmsystem`. Przez SCP wysyłamy
-gotowy obraz i pliki, zachowując układ:
-
-```text
-alarmsystem/
-  alarmsystem-backend.tar
-  compose.yaml
-  compose.server.yaml
-  .env
-  infra/
-    caddy/
-      Caddyfile
-```
-
-To pozwala zacząć bez publicznego rejestru obrazów. Z czasem wdrożenie można
-zautomatyzować w CI. Nie przesyłamy całego dysku projektu wraz z lokalnymi sekretami.
-
-### 4. Osobna konfiguracja serwera
-
-Na bazie `.env.example` przygotowujemy **nowy serwerowy `.env`**. Ustalamy:
-
-- `APP_DOMAIN` — rzeczywista nazwa DNS, bez `https://` i ścieżki;
-- `ACME_EMAIL` — adres kontaktowy do certyfikatu;
-- `APP_USER`, `APP_PASSWORD` — konto panelu z nowym silnym hasłem;
-- `POSTGRES_PASSWORD` — nowe losowe hasło bazy;
-- `ADMIN_MFA_ENCRYPTION_KEY` — 32 losowe bajty zapisane jako Base64;
-- `ADMIN_COOKIE_SECURE=true` — nakładka serwerowa również to wymusza;
-- pozostałe ustawienia z przykładu: limity, ważność QR, sesje i pamięć.
-
-Na Linuksie plik powinien należeć do administratora wdrożenia i mieć uprawnienia
-`600`. Hasła i klucze nie trafiają do Git ani czatu. Klucz MFA zabezpieczamy
-osobno od bazy. Jeśli przenosimy istniejącą bazę z MFA, zachowujemy jej klucz;
-nowy generujemy dla nowego środowiska z nową bazą.
-
-### 5. Start kontenerów i HTTPS
-
-W katalogu wdrożenia na VPS:
-
-```bash
-sudo docker image load -i alarmsystem-backend.tar
-sudo docker compose -f compose.yaml -f compose.server.yaml config --quiet
-sudo docker compose -f compose.yaml -f compose.server.yaml pull postgres caddy
-sudo docker compose -f compose.yaml -f compose.server.yaml up -d --no-build --wait
-sudo docker compose -f compose.yaml -f compose.server.yaml ps
-```
-
-Używamy **obu** plików Compose. Drugi usuwa publikację portów aplikacji i bazy,
-dodaje Caddy i ustawia bezpieczne cookies. Backend jest obrazem załadowanym
-lokalnie, dlatego pobieramy tylko obrazy PostgreSQL i Caddy. Wymagany jest
-aktualny Compose obsługujący `!reset`.
-
-Przy poprawnym DNS, dostępnych portach i trwałym katalogu danych Caddy pobierze
-i będzie odnawiał certyfikat HTTPS. [Automatic HTTPS](https://caddyserver.com/docs/automatic-https).
-
-Otwieramy `https://TWOJA_DOMENA/admin`, konfigurujemy Authenticator, tworzymy
-testową szkołę i generujemy QR. Przed publicznym udostępnieniem kończymy kontrolę
-limitów przez proxy, rozmiarów żądań, logów i sieci z [listy wdrożeniowej](produkcja-i-hosting.md).
-Konfigurujemy backup poza VPS i monitoring, sprawdzamy odtworzenie oraz restart.
-
-### 6. Dopiero teraz prawdziwe dołączenie z telefonu
+### 3. Prawdziwe dołączenie z telefonu
 
 W repo już są `POST /api/devices/join` i `GET /api/devices/me`. Do wykonania:
 
@@ -292,7 +225,7 @@ Odbiór etapu: wyłączasz Wi-Fi, skanujesz prawdziwy QR, dołączasz przez LTE,
 a w panelu pojawia się urządzenie przypisane do właściwej szkoły i roli.
 Samo wdrożenie serwera nie zmieni obecnego trybu offline aplikacji.
 
-### 7. Zdalny test push
+### 4. Zdalny test push
 
 Po weryfikacji transportu dodajemy pobranie tokenu push, jego bezpieczne powiązanie
 z uwierzytelnioną instalacją w `push_endpoints`, aktualizację i usuwanie nieważnych
@@ -306,7 +239,7 @@ Przyjęcie przez API dostawcy nie jest potwierdzeniem odbioru na urządzeniu.
 
 ## iPhone jako następny etap
 
-Backend zostaje na tym samym VPS. Do zbudowania i podpisania aplikacji iOS
+Backend może pozostać w tej samej usłudze Render. Do zbudowania i podpisania aplikacji iOS
 potrzebujemy dostępu do **macOS z Xcode**, lokalnego lub w usłudze budowania,
 oraz fizycznego iPhone'a do testów. W repo jest obecnie tylko projekt Android;
 platformę iOS trzeba jeszcze dodać. [Flutter — iOS](https://docs.flutter.dev/deployment/ios).
@@ -330,8 +263,8 @@ osobnym eksperymentem. [Time Sensitive](https://developer.apple.com/documentatio
 
 ## Kolejny konkretny rezultat
 
-Najpierw mała próba transportu push na realme, możliwa bez VPS.
-Pierwszy cel wdrożeniowy: **panel administracyjny pod publicznym HTTPS**. Następny:
+Panel administracyjny działa już pod publicznym HTTPS na Renderze.
+Następny cel:
 **prawdziwy QR → dołączenie przez LTE → rekord urządzenia w bazie**.
 Próbę dostawcy push i jego dopuszczalności prowadzimy przed obietnicami
 produkcyjnego działania alarmów.

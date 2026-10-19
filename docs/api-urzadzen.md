@@ -144,7 +144,9 @@ zaokrąglony w górę do sekund (przy pustym domyślnym wiadrze zwykle `1`).
 `DEVICE_JOIN_MAX_ATTEMPTS` jej pojemność. Nazwy zmiennych w `.env` pozostają bez zmian.
 Stan wiadra jest w pamięci pojedynczego backendu i znika po restarcie. Telefony korzystające
 ze wspólnego szkolnego Wi-Fi dzielą ten limit; masowe dołączanie wymaga uwzględnienia tego
-przy wdrożeniu. Adres klienta ustala backend; konfiguracja Caddy przekazuje go z zaufanego proxy.
+przy wdrożeniu. Na Render backend odczytuje nagłówki proxy przez
+`SERVER_FORWARD_HEADERS_STRATEGY=framework`; poprawność adresu klienta i odporność
+limitera na podrobione nagłówki trzeba sprawdzić na tym wdrożeniu.
 
 ## Sprawdzenie w PowerShell
 
