@@ -1,5 +1,11 @@
 # Pushy: wysyłka testu z backendu
 
+**Aktualizacja 20.10.2026:** worker obsługuje również szkolny alarm testowy
+`alarm_start` i jego `alarm_cancel`, z ograniczoną współbieżnością i odrębnymi
+potwierdzeniami odbioru. Poniższa instrukcja dotyczy próby na własny telefon.
+Szkolne API, migracje V12/V13 i uruchomienie mobilki opisuje
+[integracja z serwerem](integracja-serwer.md).
+
 Backend potrafi zapisać token Pushy dla uwierzytelnionej instalacji Androida,
 zakolejkować test na jej telefon i odczytać stan wysyłki. Telefon odbiera ten sam
 format `alarm_test`, który działa już przy wysyłaniu z panelu Pushy.

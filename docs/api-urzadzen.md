@@ -1,5 +1,11 @@
 # API urządzeń
 
+**Uzupełnienie 20.10.2026:** dodano podgląd zaproszenia, odzyskiwalne próby join,
+trwałe opuszczanie szkoły oraz API szkolnych alarmów testowych i potwierdzeń.
+Nowe kontrakty oraz instrukcja aktualizacji znajdują się w
+[integracji z serwerem](integracja-serwer.md). Poniższe przykłady join bez
+`requestId` i `recoveryToken` zachowują kompatybilność, ale nie zapewniają idempotencji.
+
 API służy do dołączania instalacji telefonu do szkoły oraz odczytywania jej przypisania.
 Nie wymaga konta, loginu, hasła ani sesji panelu administratora. Panel generuje zaproszenie,
 a QR zawiera sam losowy kod. Telefon wysyła ten kod do backendu.

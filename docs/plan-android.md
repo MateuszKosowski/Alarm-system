@@ -1,5 +1,14 @@
 # Plan następnych kroków — Android
 
+## Implementacja integracji — 20.10.2026
+
+W repozytorium jest już rzeczywisty onboarding przez API, bezpieczna sesja telefonu,
+automatyczne przypisanie Pushy, test własnego telefonu oraz szkolny alarm testowy
+z przyciskami nauczyciela i statusem ucznia. Dodano odwołanie, synchronizację
+rewizji, natywny odbiór i potwierdzenia. Wymagane są aktualizacja backendu na Render
+i nowe APK; poniższe starsze plany opisują wcześniejsze etapy prac.
+[Aktualny zakres, wdrożenie i test](integracja-serwer.md).
+
 ## Aktualizacja wdrożenia — 20.10.2026
 
 Backend i panel z hasłem oraz 2FA działają na **Render Web Service Free**;

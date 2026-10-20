@@ -2,6 +2,13 @@
 
 Stan porównania z kodem: **19.10.2026**.
 
+**Aktualizacja 20.10.2026:** dokument poniżej zachowuje projekt i porównanie z kodem
+z 19 października. W repozytorium wdrożono już część opisanych rozszerzeń:
+rzeczywisty onboarding, odzyskiwanie prób, szkolny alarm testowy, odwołanie,
+odbiór natywny i potwierdzenia. Aktualny zakres, ograniczenia i instrukcję wdrożenia
+opisuje [integracja z serwerem](integracja-serwer.md). Oznaczenia „DO WDROŻENIA”
+w historycznym porównaniu nie są bieżącą inwentaryzacją implementacji.
+
 Dokument opisuje docelowe działanie produkcyjnej wersji systemu. Punktem wyjścia
 jest obecny backend, baza i działający test Pushy na Androidzie. Rozszerzenia
 niezbędne do właściwych alarmów są oznaczone jako **DO WDROŻENIA**.

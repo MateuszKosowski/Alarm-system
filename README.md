@@ -4,16 +4,17 @@ Backend w Java 25 i Spring Boot 4.1.1, budowany przez Maven Wrapper 3.9.16
 i uruchamiany z PostgreSQL 18 przez Docker Compose.
 Panel administratora całego systemu jest webową aplikacją Thymeleaf: pozwala tworzyć szkoły,
 generować kody QR dołączenia i przeglądać rekordy bazy. W katalogu `mobile` jest pierwsza aplikacja
-Flutter na Androida: skanowanie QR, ręczne wpisanie kodu, zapamiętanie lokalnego dołączenia
-ucznia lub nauczyciela i domyślny ekran **Twoja szkoła**. Opuszczenie szkoły wymaga
+Flutter na Androida: skanowanie QR, ręczne wpisanie kodu, rejestrację ucznia lub nauczyciela
+w API, chroniony token instalacji i domyślny ekran **Twoja szkoła**. Opuszczenie szkoły wymaga
 potwierdzenia po 5 sekundach. Dostępna jest automatyczna ocena ustawień powiadomień i lokalne powiadomienie testowe
 z dźwiękiem oraz wibracją, a także test odbioru Pushy przez internet.
 Wszystkie zgody, sygnalizacja i praca w tle są dostępne we wspólnym widoku
 **Powiadomienia i uprawnienia**, otwieranym przyciskiem **Otwórz ustawienia**.
 Instrukcja od założenia konta do pierwszej wysyłki:
 [test Pushy na Androidzie](docs/pushy-test-android.md).
-Nie jest jeszcze połączona z API. Uruchamianie,
-odwoływanie i rozsyłanie alarmów szkolnych pozostają do zaimplementowania.
+Aplikacja jest połączona z API. Ekran nauczyciela pozwala wysłać i odwołać szkolny
+alarm testowy; uczeń widzi jego stan. Właściwe kategorie zagrożeń, widgety i iOS
+pozostają kolejnymi etapami. [Integracja z serwerem i pierwsza próba](docs/integracja-serwer.md).
 
 API pozwala już zarejestrować instalację telefonu kodem dołączenia i odczytać jej
 szkołę oraz rolę. Nauczyciel podaje też imię i nazwisko;
