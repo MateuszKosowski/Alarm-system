@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 
 import pl.schoolalarm.backend.config.PushyProperties;
 import pl.schoolalarm.backend.model.PushySendResult;
+import pl.schoolalarm.backend.model.PushOutboxJob;
 import pl.schoolalarm.backend.service.PushyDeliveryException.Code;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -82,6 +83,32 @@ public class PushyClient implements AutoCloseable {
                 "issued_at", issuedAt.getEpochSecond(),
                 "expires_at", expiresAt.getEpochSecond(),
                 "message", message);
+        return send(deviceToken, data, remainingSeconds);
+    }
+
+    public PushySendResult sendAlarm(PushOutboxJob job) {
+        if (!isConfigured()) throw new PushyDeliveryException(Code.NOT_CONFIGURED, false);
+        long remainingSeconds = validateTest(job.token(), job.eventId(), job.message(), job.createdAt(), job.expiresAt());
+        boolean start = "START".equals(job.eventType());
+        if ((!start && !"CANCEL".equals(job.eventType())) || job.alarmId() == null || job.schoolId() == null
+                || job.alarmExpiresAt() == null || job.alarmExpiresAt().getEpochSecond() <= 0
+                || job.revision() != (start ? 1 : 2)) {
+            throw new PushyDeliveryException(Code.INVALID_PAYLOAD, false);
+        }
+        Map<String, Object> data = Map.of(
+                "type", start ? "alarm_start" : "alarm_cancel",
+                "event_id", job.eventId().toString(),
+                "alarm_id", job.alarmId().toString(),
+                "school_id", job.schoolId().toString(),
+                "revision", job.revision(),
+                "issued_at", job.createdAt().getEpochSecond(),
+                "expires_at", job.expiresAt().getEpochSecond(),
+                "alarm_expires_at", job.alarmExpiresAt().getEpochSecond(),
+                "message", job.message());
+        return send(job.token(), data, remainingSeconds);
+    }
+
+    private PushySendResult send(String deviceToken, Map<String, Object> data, long remainingSeconds) {
         if (json.writeValueAsBytes(data).length > 4096) {
             throw new PushyDeliveryException(Code.INVALID_PAYLOAD, false);
         }

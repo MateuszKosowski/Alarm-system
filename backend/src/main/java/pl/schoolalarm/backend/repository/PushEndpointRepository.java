@@ -28,20 +28,23 @@ public class PushEndpointRepository {
 
     public Optional<Endpoint> findByToken(short providerId, String token) {
         return jdbc.query("""
-                SELECT id, device_id, active FROM push_endpoints
+                SELECT id, device_id, active, released_for_reassignment FROM push_endpoints
                 WHERE provider_id = ? AND token = ?
+                ORDER BY active DESC, released_for_reassignment ASC, created_at DESC, id DESC LIMIT 1
                 """, (row, index) -> new Endpoint(row.getObject("id", UUID.class),
-                row.getObject("device_id", UUID.class), row.getBoolean("active")), providerId, token)
+                row.getObject("device_id", UUID.class), row.getBoolean("active"),
+                row.getBoolean("released_for_reassignment")), providerId, token)
                 .stream().findFirst();
     }
 
     public Optional<Endpoint> findActive(UUID deviceId) {
         return jdbc.query("""
-                SELECT e.id, e.device_id, e.active FROM push_endpoints e
+                SELECT e.id, e.device_id, e.active, e.released_for_reassignment FROM push_endpoints e
                 JOIN push_providers p ON p.id = e.provider_id
                 WHERE e.device_id = ? AND p.name = 'PUSHY' AND e.active
                 """, (row, index) -> new Endpoint(row.getObject("id", UUID.class),
-                row.getObject("device_id", UUID.class), row.getBoolean("active")), deviceId)
+                row.getObject("device_id", UUID.class), row.getBoolean("active"),
+                row.getBoolean("released_for_reassignment")), deviceId)
                 .stream().findFirst();
     }
 
@@ -56,5 +59,9 @@ public class PushEndpointRepository {
         jdbc.update("UPDATE push_endpoints SET active = ? WHERE id = ?", active, endpointId);
     }
 
-    public record Endpoint(UUID id, UUID deviceId, boolean active) { }
+    public record Endpoint(UUID id, UUID deviceId, boolean active, boolean releasedForReassignment) {
+        public Endpoint(UUID id, UUID deviceId, boolean active) {
+            this(id, deviceId, active, false);
+        }
+    }
 }

@@ -18,6 +18,12 @@ public class PushApiProperties {
     private int testIpLimit = 30;
     private int statusDeviceLimit = 60;
     private int statusIpLimit = 300;
+    private int schoolStatusDeviceLimit = 60;
+    private int schoolStatusIpLimit = 6000;
+    private int schoolReceiptDeviceLimit = 120;
+    private int schoolReceiptIpLimit = 12000;
+    private int schoolCommandDeviceLimit = 30;
+    private int schoolCommandIpLimit = 600;
 
     public Duration getWindow() { return window; }
     public void setWindow(Duration window) { this.window = window; }
@@ -35,6 +41,18 @@ public class PushApiProperties {
     public void setStatusDeviceLimit(int value) { statusDeviceLimit = value; }
     public int getStatusIpLimit() { return statusIpLimit; }
     public void setStatusIpLimit(int value) { statusIpLimit = value; }
+    public int getSchoolStatusDeviceLimit() { return schoolStatusDeviceLimit; }
+    public void setSchoolStatusDeviceLimit(int value) { schoolStatusDeviceLimit = value; }
+    public int getSchoolStatusIpLimit() { return schoolStatusIpLimit; }
+    public void setSchoolStatusIpLimit(int value) { schoolStatusIpLimit = value; }
+    public int getSchoolReceiptDeviceLimit() { return schoolReceiptDeviceLimit; }
+    public void setSchoolReceiptDeviceLimit(int value) { schoolReceiptDeviceLimit = value; }
+    public int getSchoolReceiptIpLimit() { return schoolReceiptIpLimit; }
+    public void setSchoolReceiptIpLimit(int value) { schoolReceiptIpLimit = value; }
+    public int getSchoolCommandDeviceLimit() { return schoolCommandDeviceLimit; }
+    public void setSchoolCommandDeviceLimit(int value) { schoolCommandDeviceLimit = value; }
+    public int getSchoolCommandIpLimit() { return schoolCommandIpLimit; }
+    public void setSchoolCommandIpLimit(int value) { schoolCommandIpLimit = value; }
 
     @PostConstruct
     void validate() {
@@ -46,7 +64,8 @@ public class PushApiProperties {
             throw new IllegalStateException("PUSH_API_MAX_BUCKETS must be between 2 and 1000000");
         }
         for (int limit : new int[]{endpointDeviceLimit, endpointIpLimit, testDeviceLimit,
-                testIpLimit, statusDeviceLimit, statusIpLimit}) {
+                testIpLimit, statusDeviceLimit, statusIpLimit, schoolStatusDeviceLimit, schoolStatusIpLimit,
+                schoolReceiptDeviceLimit, schoolReceiptIpLimit, schoolCommandDeviceLimit, schoolCommandIpLimit}) {
             if (limit < 1 || limit > 1_000_000) {
                 throw new IllegalStateException("Push API rate limits must be between 1 and 1000000");
             }

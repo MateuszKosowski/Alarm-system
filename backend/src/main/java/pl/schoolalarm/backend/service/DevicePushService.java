@@ -39,7 +39,11 @@ public class DevicePushService {
         short providerId = endpoints.pushyProviderId();
         Endpoint registered = endpoints.findByToken(providerId, token).orElse(null);
         if (registered != null && !device.id().equals(registered.deviceId())) {
-            throw endpointConflict();
+            if (registered.active() || !registered.releasedForReassignment()) {
+                throw endpointConflict();
+            }
+            // An administrator explicitly released the old route. Preserve its historical owner.
+            registered = null;
         }
         Endpoint active = endpoints.findActive(device.id()).orElse(null);
         if (active != null && registered != null && active.id().equals(registered.id())) {

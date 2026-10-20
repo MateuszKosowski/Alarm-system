@@ -14,6 +14,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import pl.schoolalarm.backend.model.DeviceRecord;
 import pl.schoolalarm.backend.repository.DeviceRepository;
@@ -34,13 +36,22 @@ public class DeviceApiSecurityConfiguration {
             DeviceApiTokenService tokens, DeviceJoinAttemptLimiter limiter,
             DevicePushAttemptLimiter pushLimiter, JsonMapper json) throws Exception {
         DeviceApiErrorWriter errors = new DeviceApiErrorWriter(json);
-        PathPatternRequestMatcher joinRequests = PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/api/devices/join");
+        RequestMatcher joinRequests = new OrRequestMatcher(
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/devices/join"),
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/join-invitations/preview"));
         http.securityMatcher("/api/**")
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(joinRequests).permitAll()
                         .requestMatchers(
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/devices/me"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/api/devices/me"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/alarms/status"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET,
+                                        "/api/alarms/commands/{requestId}"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/alarms/test"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/alarms/{id}/cancel"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST,
+                                        "/api/devices/me/notification-receipts"),
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.PUT,
                                         "/api/devices/me/push-endpoint"),
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE,

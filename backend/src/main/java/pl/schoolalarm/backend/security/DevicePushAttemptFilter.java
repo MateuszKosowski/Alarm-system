@@ -25,7 +25,12 @@ public final class DevicePushAttemptFilter extends OncePerRequestFilter {
             route(HttpMethod.PUT, "/api/devices/me/push-endpoint", Operation.ENDPOINT),
             route(HttpMethod.DELETE, "/api/devices/me/push-endpoint", Operation.ENDPOINT),
             route(HttpMethod.POST, "/api/devices/me/push-tests", Operation.TEST),
-            route(HttpMethod.GET, "/api/devices/me/push-tests/{eventId}", Operation.STATUS));
+            route(HttpMethod.GET, "/api/devices/me/push-tests/{eventId}", Operation.STATUS),
+            route(HttpMethod.GET, "/api/alarms/status", Operation.ALARM_STATUS),
+            route(HttpMethod.GET, "/api/alarms/commands/{requestId}", Operation.ALARM_STATUS),
+            route(HttpMethod.POST, "/api/devices/me/notification-receipts", Operation.ALARM_RECEIPT),
+            route(HttpMethod.POST, "/api/alarms/test", Operation.ALARM_COMMAND),
+            route(HttpMethod.POST, "/api/alarms/{id}/cancel", Operation.ALARM_COMMAND));
 
     private final DevicePushAttemptLimiter limiter;
     private final DeviceApiErrorWriter errors;

@@ -20,6 +20,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -30,6 +33,7 @@ import org.slf4j.LoggerFactory;
 
 import pl.schoolalarm.backend.config.PushOutboxProperties;
 import pl.schoolalarm.backend.config.PushyProperties;
+import pl.schoolalarm.backend.config.SchoolAlarmProperties;
 import pl.schoolalarm.backend.model.PushOutboxJob;
 import pl.schoolalarm.backend.model.PushySendResult;
 import pl.schoolalarm.backend.repository.PushOutboxRepository;
@@ -194,6 +198,53 @@ class PushOutboxWorkerTest {
     }
 
     @Test
+    void schoolFanoutRunsInBoundedWavesAndUsesTheLogicalEventPayload() throws Exception {
+        SchoolAlarmProperties alarms = new SchoolAlarmProperties();
+        alarms.setDeliveryConcurrency(2);
+        properties.setBatchSize(3);
+        PushOutboxJob first = schoolJob();
+        PushOutboxJob second = schoolJob();
+        PushOutboxJob third = schoolJob();
+        when(client.isConfigured()).thenReturn(true);
+        when(outbox.claimNext(properties.getLease(), properties.getMaxAttempts()))
+                .thenReturn(Optional.of(first), Optional.of(second), Optional.of(third));
+        when(outbox.isSendable(any())).thenReturn(true);
+        CountDownLatch twoInFlight = new CountDownLatch(2);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger active = new AtomicInteger();
+        AtomicInteger maximum = new AtomicInteger();
+        when(client.sendAlarm(any())).thenAnswer(invocation -> {
+            maximum.accumulateAndGet(active.incrementAndGet(), Math::max);
+            twoInFlight.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Test did not release delivery");
+                return new PushySendResult("test-provider-id");
+            } finally {
+                active.decrementAndGet();
+            }
+        });
+        PushOutboxWorker worker = new PushOutboxWorker(outbox, client, properties, pushy, alarms);
+        try (var testExecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var batch = testExecutor.submit(() -> worker.processBatch());
+            try {
+                assertThat(twoInFlight.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(maximum).hasValue(2);
+            } finally {
+                release.countDown();
+            }
+            assertThat(batch.get(5, TimeUnit.SECONDS)).isEqualTo(3);
+            assertThat(maximum).hasValue(2);
+            verify(client, times(3)).sendAlarm(any());
+            verify(client, never()).sendTest(any(), any(), any(), any(), any());
+            verify(outbox).accept(first, "test-provider-id");
+            verify(outbox).accept(second, "test-provider-id");
+            verify(outbox).accept(third, "test-provider-id");
+        } finally {
+            worker.close();
+        }
+    }
+
+    @Test
     void propagatesDatabaseFailuresForRecoveryWithoutLoggingDetailsAndReleasesTheRunningGuard() {
         Logger logger = (Logger) LoggerFactory.getLogger(PushOutboxWorker.class);
         ListAppender<ILoggingEvent> log = new ListAppender<>();
@@ -236,5 +287,11 @@ class PushOutboxWorkerTest {
     private PushOutboxJob job(UUID eventId, int attempt) {
         return new PushOutboxJob(eventId, UUID.randomUUID(), TOKEN, "Alarm testowy — to tylko próba.",
                 CREATED, CREATED.plusSeconds(120), UUID.randomUUID(), attempt);
+    }
+
+    private PushOutboxJob schoolJob() {
+        return new PushOutboxJob(UUID.randomUUID(), UUID.randomUUID(), TOKEN, "Alarm testowy — to tylko próba.",
+                CREATED, CREATED.plusSeconds(120), UUID.randomUUID(), 1, "START", UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), 1, CREATED.plusSeconds(600));
     }
 }

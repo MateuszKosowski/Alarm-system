@@ -16,11 +16,18 @@ import org.springframework.web.server.ResponseStatusException;
 import pl.schoolalarm.backend.dto.ApiError;
 import pl.schoolalarm.backend.service.InvalidJoinCodeException;
 import pl.schoolalarm.backend.service.InvalidTeacherDetailsException;
+import pl.schoolalarm.backend.service.MembershipApiException;
 
-@RestControllerAdvice(assignableTypes = DeviceController.class)
+@RestControllerAdvice(assignableTypes = {DeviceController.class, MembershipInvitationController.class})
 public class DeviceApiExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceApiExceptionHandler.class);
+
+    @ExceptionHandler(MembershipApiException.class)
+    public ResponseEntity<ApiError> membershipRejected(MembershipApiException exception) {
+        return ResponseEntity.status(exception.status())
+                .body(new ApiError(exception.code(), exception.getMessage()));
+    }
 
     @ExceptionHandler(InvalidJoinCodeException.class)
     public ResponseEntity<ApiError> invalidJoinCode() {

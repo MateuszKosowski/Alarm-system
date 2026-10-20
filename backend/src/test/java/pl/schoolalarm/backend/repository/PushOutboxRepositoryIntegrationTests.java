@@ -344,6 +344,25 @@ class PushOutboxRepositoryIntegrationTests {
     }
 
     @Test
+    void anInstallationThatNoLongerHasASupportedRoleCannotBeDeliveredOrRecoveredForRetry() {
+        PushTestRecord queued = enqueue();
+        PushOutboxJob claim = outbox.claimNext(LEASE, MAX_ATTEMPTS).orElseThrow();
+        assertThat(outbox.isSendable(claim)).isTrue();
+        Short otherRole = jdbc.queryForObject("""
+                INSERT INTO roles (id, code) SELECT max(id) + 1, 'OUTBOX_INTEGRATION_ONLY' FROM roles RETURNING id
+                """, Short.class);
+        jdbc.update("UPDATE devices SET role_id = ? WHERE id = ?", otherRole, device);
+        assertThat(outbox.isSendable(claim)).isFalse();
+        jdbc.update("UPDATE notification_outbox SET locked_until = clock_timestamp() - INTERVAL '1 second' WHERE id = ?",
+                queued.eventId());
+
+        outbox.recoverExpiredJobs(MAX_ATTEMPTS);
+
+        assertThat(current(queued).status()).isEqualTo("SKIPPED");
+        assertThat(outbox.claimNext(LEASE, MAX_ATTEMPTS)).isEmpty();
+    }
+
+    @Test
     void disablingAnEndpointSkipsPendingJobsWithoutRemovingTheirAuditHistory() {
         PushTestRecord queued = enqueue();
         jdbc.update("UPDATE push_endpoints SET active = FALSE WHERE id = ?", endpoint);
@@ -357,7 +376,7 @@ class PushOutboxRepositoryIntegrationTests {
     }
 
     @Test
-    void theTestWorkerLeavesRealAlarmEventsUntouched() {
+    void schoolEventsShareALogicalIdentityAndAreNowEligibleForTheWorker() {
         Short category = jdbc.queryForObject("""
                 INSERT INTO alarm_categories (id, name, message, threat_level)
                 SELECT coalesce(max(id), 0) + 1, 'Outbox integration category', 'Test fixture only', 0
@@ -369,18 +388,28 @@ class PushOutboxRepositoryIntegrationTests {
                 VALUES (?, ?, 'Test fixture only', ?, CURRENT_TIMESTAMP + INTERVAL '2 minutes') RETURNING id
                 """, UUID.class, school, category, device);
         UUID realEvent = jdbc.queryForObject("""
-                INSERT INTO notification_outbox (alarm_history_id, push_endpoint_id, event_type, message, expires_at)
-                VALUES (?, ?, 'START', 'Test fixture only', CURRENT_TIMESTAMP + INTERVAL '2 minutes') RETURNING id
-                """, UUID.class, alarm, endpoint);
+                INSERT INTO notification_outbox (alarm_history_id, push_endpoint_id, event_type, message, expires_at,
+                    event_id, alarm_revision)
+                SELECT ?, ?, 'START', 'Test fixture only', CURRENT_TIMESTAMP + INTERVAL '2 minutes', start_event_id, 1
+                FROM alarm_history WHERE id = ? RETURNING id
+                """, UUID.class, alarm, endpoint, alarm);
 
         outbox.recoverExpiredJobs(MAX_ATTEMPTS);
 
-        assertThat(outbox.claimNext(LEASE, MAX_ATTEMPTS)).isEmpty();
+        PushOutboxJob claimed = outbox.claimNext(LEASE, MAX_ATTEMPTS).orElseThrow();
+        assertThat(claimed.id()).isEqualTo(realEvent);
+        assertThat(claimed.eventType()).isEqualTo("START");
+        assertThat(claimed.eventId()).isEqualTo(jdbc.queryForObject(
+                "SELECT start_event_id FROM alarm_history WHERE id = ?", UUID.class, alarm));
+        assertThat(claimed.alarmId()).isEqualTo(alarm);
+        assertThat(claimed.schoolId()).isEqualTo(school);
+        assertThat(claimed.revision()).isEqualTo(1);
+        assertThat(outbox.isSendable(claimed)).isTrue();
         assertThat(jdbc.queryForObject("SELECT status FROM notification_outbox WHERE id = ?", String.class,
-                realEvent)).isEqualTo("PENDING");
+                realEvent)).isEqualTo("PROCESSING");
         assertThat(jdbc.queryForObject("SELECT attempt_count FROM notification_outbox WHERE id = ?", Integer.class,
-                realEvent)).isZero();
-        assertThat(outbox.nextWakeDelay()).isEmpty();
+                realEvent)).isEqualTo(1);
+        assertThat(outbox.nextWakeDelay()).isPresent();
     }
 
     private PushTestRecord enqueue() {

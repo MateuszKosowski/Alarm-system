@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('Odzyskiwanie powiadomień')}"></head>
+<body>
+<a class="skip-link" href="#main-content">Przejdź do treści</a>
+<div class="app-layout">
+    <aside th:replace="~{admin/fragments :: sidebar}"></aside>
+    <div class="main-area">
+        <header th:replace="~{admin/fragments :: topbar}"></header>
+        <main class="page" id="main-content">
+            <div class="page-heading"><div><p class="eyebrow">Pomoc po reinstalacji</p><h1>Odzyskiwanie powiadomień</h1>
+                <p class="page-description">Wyszukaj starą instalację po jej identyfikatorze. Zwolnij trasę dopiero po sprawdzeniu, komu udzielasz dostępu.</p></div></div>
+            <div class="notice notice-success" role="status" th:if="${success}" th:text="${success}"></div>
+            <section class="card create-card" aria-labelledby="search-heading">
+                <div class="create-card-description"><h2 id="search-heading">Stara instalacja</h2><p>Identyfikator znajdziesz w tabeli Urządzenia.</p></div>
+                <form class="school-form" th:action="@{/admin/device-recovery}" method="get">
+                    <div class="field"><label for="device-id">Identyfikator instalacji</label>
+                        <input id="device-id" type="text" name="deviceId" required maxlength="36"
+                               th:value="${installation != null ? installation.id : ''}" placeholder="UUID starej instalacji"></div>
+                    <button class="button button-primary" type="submit">Wyszukaj</button>
+                </form>
+            </section>
+            <section class="card records-card" th:if="${installation != null}" aria-labelledby="release-heading">
+                <div class="card-heading"><h2 id="release-heading">Potwierdź instalację</h2></div>
+                <dl>
+                    <dt>Identyfikator</dt><dd th:text="${installation.id}"></dd>
+                    <dt>Szkoła</dt><dd th:text="${installation.schoolName}"></dd>
+                    <dt>Rola</dt><dd th:text="${installation.role}"></dd>
+                    <dt th:if="${installation.firstName != null}">Osoba</dt>
+                    <dd th:if="${installation.firstName != null}" th:text="${installation.firstName + ' ' + installation.lastName}"></dd>
+                    <dt>Dostęp API</dt><dd th:text="${installation.accessActive ? 'Aktywny' : 'Zakończony'}"></dd>
+                    <dt>Trasy oczekujące na zwolnienie</dt><dd th:text="${installation.releasableRoutes}"></dd>
+                </dl>
+                <p>Ta operacja unieważni dostęp starej instalacji i jej oczekujące wysyłki. Historia urządzenia oraz alarmów pozostanie przypisana do dotychczasowego właściciela.</p>
+                <form th:action="@{/admin/devices/{id}/release-push-route(id=${installation.id})}" method="post">
+                    <label><input type="checkbox" name="confirmation" value="RELEASE" required> Sprawdziłem instalację i potwierdzam zwolnienie trasy Pushy.</label>
+                    <button class="button button-primary" type="submit">Zakończ dostęp i zwolnij trasę</button>
+                </form>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>

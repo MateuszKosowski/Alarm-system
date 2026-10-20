@@ -19,6 +19,8 @@
             <span>Przegląd</span>
         </a>
         <div class="nav-label">Dane systemu</div>
+        <a class="nav-link" th:classappend="${selectedTable == 'device-recovery'} ? 'is-active' : ''"
+           th:href="@{/admin/device-recovery}"><span>Odzyskiwanie instalacji</span></a>
         <th:block th:each="entry : ${tables}"
                   th:with="recordPath=${entry.slug == 'schools' ? '/admin/schools' : (entry.slug == 'school_join_codes' ? '/admin/join-codes' : '/admin/records/' + entry.slug)}">
             <a class="nav-link"

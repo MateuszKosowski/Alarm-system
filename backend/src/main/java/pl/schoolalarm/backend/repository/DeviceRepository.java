@@ -56,6 +56,29 @@ public class DeviceRepository {
                 (result, row) -> result.getShort("id"), platform.name()).stream().findFirst();
     }
 
+    public Optional<String> findSchoolName(UUID schoolId) {
+        return jdbc.query("SELECT name FROM schools WHERE id = ?",
+                (result, row) -> result.getString("name"), schoolId).stream().findFirst();
+    }
+
+    public boolean lockActiveDevice(UUID deviceId) {
+        return !jdbc.query("SELECT id FROM devices WHERE id = ? AND api_token_hash IS NOT NULL FOR UPDATE",
+                (result, row) -> result.getObject("id", UUID.class), deviceId).isEmpty();
+    }
+
+    public void revoke(UUID deviceId) {
+        jdbc.update("UPDATE devices SET api_token_hash = NULL WHERE id = ?", deviceId);
+        jdbc.update("UPDATE push_endpoints SET active = FALSE WHERE device_id = ? AND active", deviceId);
+        // In-flight HTTP cannot be recalled, but its obsolete lease must no longer commit success.
+        jdbc.update("""
+                UPDATE notification_outbox o SET status = 'SKIPPED', locked_until = NULL,
+                    lock_token = NULL, last_error = 'MEMBERSHIP_LEFT'
+                FROM push_endpoints e
+                WHERE e.id = o.push_endpoint_id AND e.device_id = ?
+                    AND o.status IN ('PENDING', 'PROCESSING')
+                """, deviceId);
+    }
+
     public DeviceRecord create(UUID schoolId, short platformId, short roleId, String tokenHash, UUID personId) {
         UUID id = jdbc.queryForObject("""
                 INSERT INTO devices (school_id, platform_id, role_id, api_token_hash, person_id)

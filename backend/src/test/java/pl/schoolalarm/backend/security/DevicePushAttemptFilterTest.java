@@ -22,17 +22,23 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import pl.schoolalarm.backend.config.PushApiProperties;
 import pl.schoolalarm.backend.controller.DevicePushController;
 import pl.schoolalarm.backend.controller.DevicePushExceptionHandler;
+import pl.schoolalarm.backend.controller.SchoolAlarmController;
 import pl.schoolalarm.backend.model.DeviceRecord;
 import pl.schoolalarm.backend.repository.DeviceRepository;
 import pl.schoolalarm.backend.service.DevicePushService;
+import pl.schoolalarm.backend.service.SchoolAlarmService;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class DevicePushAttemptFilterTest {
     private final DevicePushService service = mock(DevicePushService.class);
+    private final SchoolAlarmService alarms = mock(SchoolAlarmService.class);
     private final DeviceApiTokenService tokens = new DeviceApiTokenService();
     private final DeviceRepository devices = mock(DeviceRepository.class);
 
@@ -117,13 +124,48 @@ class DevicePushAttemptFilterTest {
         verifyNoInteractions(limiter);
     }
 
+    @Test
+    void malformedSchoolCommandsShareQuotaButReceiptsHaveAnIndependentPool() throws Exception {
+        PushApiProperties properties = new PushApiProperties();
+        properties.setSchoolCommandDeviceLimit(1);
+        properties.setSchoolReceiptDeviceLimit(1);
+        MockMvc mvc = mvc(properties);
+        String bearer = installation();
+
+        mvc.perform(authenticated(post("/api/alarms/test"), bearer).content("{invalid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(authenticated(post("/api/alarms/" + UUID.randomUUID() + "/cancel"), bearer).content("{invalid"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "60"));
+        mvc.perform(authenticated(post("/api/devices/me/notification-receipts"), bearer).content("{invalid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(authenticated(post("/api/devices/me/notification-receipts"), bearer).content("{invalid"))
+                .andExpect(status().isTooManyRequests());
+        verifyNoInteractions(alarms);
+    }
+
+    @Test
+    void schoolStatusIsLimitedBeforeExecutingTheQueryAndCannotDrainCommandOrReceiptPools() throws Exception {
+        PushApiProperties properties = new PushApiProperties();
+        properties.setSchoolStatusDeviceLimit(1);
+        MockMvc mvc = mvc(properties);
+        String bearer = installation();
+
+        mvc.perform(authenticated(get("/api/alarms/status"), bearer)).andExpect(status().isOk());
+        mvc.perform(authenticated(get("/api/alarms/status"), bearer)).andExpect(status().isTooManyRequests());
+        mvc.perform(authenticated(post("/api/alarms/test"), bearer).content("{invalid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(authenticated(post("/api/devices/me/notification-receipts"), bearer).content("{invalid"))
+                .andExpect(status().isBadRequest());
+        verify(alarms, times(1)).status(any());
+    }
+
     private MockMvc mvc(PushApiProperties properties) {
         DeviceApiTokenFilter authentication = new DeviceApiTokenFilter(
                 PathPatternRequestMatcher.withDefaults().matcher(POST, "/api/devices/join"),
                 tokens, devices, errors());
         DevicePushAttemptFilter limiting = new DevicePushAttemptFilter(
                 new DevicePushAttemptLimiter(new MutableClock(), properties), errors());
-        return MockMvcBuilders.standaloneSetup(new DevicePushController(service))
+        return MockMvcBuilders.standaloneSetup(new DevicePushController(service), new SchoolAlarmController(alarms))
                 .setControllerAdvice(new DevicePushExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .addFilters(authentication, limiting).build();

@@ -67,7 +67,7 @@ public class PushOutboxRepository {
         jdbc.update("""
                 UPDATE notification_outbox SET status = 'SKIPPED', locked_until = NULL,
                     lock_token = NULL, last_error = 'ENDPOINT_DISABLED'
-                WHERE push_endpoint_id = ? AND event_type = 'TEST'
+                WHERE push_endpoint_id = ?
                     AND (status = 'PENDING' OR (status = 'PROCESSING' AND locked_until <= clock_timestamp()))
                 """, endpointId);
     }
@@ -80,7 +80,7 @@ public class PushOutboxRepository {
                         expires_at
                     )) AS due_at
                     FROM notification_outbox
-                    WHERE event_type = 'TEST' AND status IN ('PENDING', 'PROCESSING')
+                    WHERE status IN ('PENDING', 'PROCESSING')
                 ), timing AS MATERIALIZED (
                     SELECT clock_timestamp() AS now
                 )
@@ -97,21 +97,29 @@ public class PushOutboxRepository {
         jdbc.update("""
                 UPDATE notification_outbox SET status = 'EXPIRED', locked_until = NULL,
                     lock_token = NULL, last_error = 'EXPIRED'
-                WHERE event_type = 'TEST' AND status IN ('PENDING', 'PROCESSING')
+                WHERE status IN ('PENDING', 'PROCESSING')
                     AND expires_at <= clock_timestamp()
                 """);
         jdbc.update("""
                 UPDATE notification_outbox o SET status = 'SKIPPED', locked_until = NULL,
                     lock_token = NULL, last_error = 'ENDPOINT_DISABLED'
-                WHERE o.event_type = 'TEST'
-                    AND (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND o.locked_until <= clock_timestamp()))
+                WHERE (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND o.locked_until <= clock_timestamp()))
                     AND NOT EXISTS (
                         SELECT 1 FROM push_endpoints e
                         JOIN push_providers p ON p.id = e.provider_id
                         JOIN devices d ON d.id = e.device_id
                         JOIN platforms platform ON platform.id = d.platform_id
+                        JOIN roles r ON r.id = d.role_id
+                        LEFT JOIN persons person ON person.id = d.person_id AND person.school_id = d.school_id
+                        LEFT JOIN alarm_history h ON h.id = o.alarm_history_id
                         WHERE e.id = o.push_endpoint_id AND e.active AND p.name = 'PUSHY'
                             AND d.api_token_hash IS NOT NULL AND platform.code = 'ANDROID'
+                            AND r.code IN ('STUDENT', 'TEACHER')
+                            AND (r.code <> 'TEACHER' OR person.id IS NOT NULL)
+                            AND (o.event_type = 'TEST' OR (h.school_id = d.school_id
+                                AND ((o.event_type = 'START' AND h.cancelled_at IS NULL
+                                    AND h.expires_at > clock_timestamp() AND h.revision = 1)
+                                    OR (o.event_type = 'CANCEL' AND h.cancelled_at IS NOT NULL AND h.revision = 2))))
                     )
                 """);
         jdbc.update("""
@@ -119,11 +127,11 @@ public class PushOutboxRepository {
                     status = CASE WHEN attempt_count >= ? THEN 'FAILED' ELSE 'PENDING' END,
                     locked_until = NULL, lock_token = NULL, next_attempt_at = clock_timestamp(),
                     last_error = 'LEASE_EXPIRED'
-                WHERE event_type = 'TEST' AND status = 'PROCESSING' AND locked_until <= clock_timestamp()
+                WHERE status = 'PROCESSING' AND locked_until <= clock_timestamp()
                 """, maxAttempts);
         jdbc.update("""
                 UPDATE notification_outbox SET status = 'FAILED', last_error = 'ATTEMPT_LIMIT'
-                WHERE event_type = 'TEST' AND status = 'PENDING' AND attempt_count >= ?
+                WHERE status = 'PENDING' AND attempt_count >= ?
                 """, maxAttempts);
     }
 
@@ -137,11 +145,20 @@ public class PushOutboxRepository {
                     JOIN push_providers p ON p.id = e.provider_id
                     JOIN devices d ON d.id = e.device_id
                     JOIN platforms platform ON platform.id = d.platform_id
-                    WHERE o.event_type = 'TEST' AND o.status = 'PENDING'
+                    JOIN roles r ON r.id = d.role_id
+                    LEFT JOIN persons person ON person.id = d.person_id AND person.school_id = d.school_id
+                    LEFT JOIN alarm_history h ON h.id = o.alarm_history_id
+                    WHERE o.status = 'PENDING'
                         AND o.next_attempt_at <= clock_timestamp() AND o.expires_at > clock_timestamp()
                         AND o.attempt_count < ? AND e.active AND p.name = 'PUSHY'
                         AND d.api_token_hash IS NOT NULL AND platform.code = 'ANDROID'
-                    ORDER BY o.next_attempt_at, o.created_at, o.id
+                        AND r.code IN ('STUDENT', 'TEACHER')
+                        AND (r.code <> 'TEACHER' OR person.id IS NOT NULL)
+                        AND (o.event_type = 'TEST' OR (h.school_id = d.school_id
+                            AND ((o.event_type = 'START' AND h.cancelled_at IS NULL
+                                AND h.expires_at > clock_timestamp() AND h.revision = 1)
+                                OR (o.event_type = 'CANCEL' AND h.cancelled_at IS NOT NULL AND h.revision = 2))))
+                    ORDER BY (o.event_type = 'CANCEL') DESC, o.next_attempt_at, o.created_at, o.id
                     FOR UPDATE OF o SKIP LOCKED LIMIT 1
                 )
                 UPDATE notification_outbox o
@@ -150,7 +167,10 @@ public class PushOutboxRepository {
                 FROM candidate c, push_endpoints e
                 WHERE o.id = c.id AND e.id = o.push_endpoint_id
                 RETURNING o.id, o.push_endpoint_id, e.token, o.message, o.created_at,
-                    o.expires_at, o.lock_token, o.attempt_count
+                    o.expires_at, o.lock_token, o.attempt_count, o.event_type,
+                    coalesce(o.event_id, o.id) AS event_id, o.alarm_history_id, o.alarm_revision,
+                    (SELECT h.school_id FROM alarm_history h WHERE h.id = o.alarm_history_id) AS school_id,
+                    (SELECT h.expires_at FROM alarm_history h WHERE h.id = o.alarm_history_id) AS alarm_expires_at
                 """, this::mapJob, maxAttempts, lockToken, lease.toMillis()).stream().findFirst();
     }
 
@@ -162,10 +182,19 @@ public class PushOutboxRepository {
                     JOIN push_providers p ON p.id = e.provider_id
                     JOIN devices d ON d.id = e.device_id
                     JOIN platforms platform ON platform.id = d.platform_id
+                    JOIN roles r ON r.id = d.role_id
+                    LEFT JOIN persons person ON person.id = d.person_id AND person.school_id = d.school_id
+                    LEFT JOIN alarm_history h ON h.id = o.alarm_history_id
                     WHERE o.id = ? AND o.lock_token = ? AND o.status = 'PROCESSING'
                         AND o.locked_until > clock_timestamp() AND o.expires_at > clock_timestamp()
                         AND e.active AND e.token = ? AND p.name = 'PUSHY' AND d.api_token_hash IS NOT NULL
                         AND platform.code = 'ANDROID'
+                        AND r.code IN ('STUDENT', 'TEACHER')
+                        AND (r.code <> 'TEACHER' OR person.id IS NOT NULL)
+                        AND (o.event_type = 'TEST' OR (h.school_id = d.school_id
+                            AND ((o.event_type = 'START' AND h.cancelled_at IS NULL
+                                AND h.expires_at > clock_timestamp() AND h.revision = 1)
+                                OR (o.event_type = 'CANCEL' AND h.cancelled_at IS NOT NULL AND h.revision = 2))))
                 )
                 """, Boolean.class, job.id(), job.lockToken(), job.token());
         return Boolean.TRUE.equals(valid);
@@ -212,6 +241,10 @@ public class PushOutboxRepository {
                 row.getString("token"), row.getString("message"),
                 row.getObject("created_at", OffsetDateTime.class).toInstant(),
                 row.getObject("expires_at", OffsetDateTime.class).toInstant(),
-                row.getObject("lock_token", UUID.class), row.getInt("attempt_count"));
+                row.getObject("lock_token", UUID.class), row.getInt("attempt_count"), row.getString("event_type"),
+                row.getObject("event_id", UUID.class), row.getObject("alarm_history_id", UUID.class),
+                row.getObject("school_id", UUID.class), row.getInt("alarm_revision"),
+                row.getObject("alarm_expires_at", OffsetDateTime.class) == null ? null
+                        : row.getObject("alarm_expires_at", OffsetDateTime.class).toInstant());
     }
 }

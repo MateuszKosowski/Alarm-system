@@ -35,6 +35,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import pl.schoolalarm.backend.config.PushyProperties;
+import pl.schoolalarm.backend.model.PushOutboxJob;
 import pl.schoolalarm.backend.service.PushyDeliveryException.Code;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -108,6 +109,49 @@ class PushyClientTest {
         assertThat(data.get("issued_at").asLong()).isEqualTo(issuedAt.getEpochSecond());
         assertThat(data.get("expires_at").asLong()).isEqualTo(issuedAt.plusSeconds(120).getEpochSecond());
         assertThat(data.get("message").asString()).isEqualTo("Alarm testowy — to tylko próba.");
+    }
+
+    @Test
+    void schoolStartAndCancellationCarryTheSameAlarmAndIncreasingRevisionWithoutExtendingExpiry() {
+        UUID alarm = UUID.randomUUID();
+        UUID school = UUID.randomUUID();
+        Instant logicalExpiry = NOW.plusSeconds(600);
+        PushOutboxJob start = new PushOutboxJob(UUID.randomUUID(), UUID.randomUUID(), TOKEN,
+                "Alarm testowy — to tylko próba.", NOW.minusSeconds(10), NOW.plusSeconds(110),
+                UUID.randomUUID(), 1, "START", EVENT_ID, alarm, school, 1, logicalExpiry);
+
+        client().sendAlarm(start);
+
+        JsonNode startData = requestBody.get().get("data");
+        assertThat(startData.get("type").asString()).isEqualTo("alarm_start");
+        assertThat(startData.get("event_id").asString()).isEqualTo(EVENT_ID.toString());
+        assertThat(startData.get("alarm_id").asString()).isEqualTo(alarm.toString());
+        assertThat(startData.get("school_id").asString()).isEqualTo(school.toString());
+        assertThat(startData.get("revision").asInt()).isEqualTo(1);
+        assertThat(startData.get("alarm_expires_at").asLong()).isEqualTo(logicalExpiry.getEpochSecond());
+        assertThat(requestBody.get().get("time_to_live").asLong()).isEqualTo(110);
+
+        UUID cancelEvent = UUID.randomUUID();
+        PushOutboxJob cancel = new PushOutboxJob(UUID.randomUUID(), start.endpointId(), TOKEN,
+                "Alarm testowy został odwołany.", NOW, NOW.plusSeconds(120), UUID.randomUUID(), 1,
+                "CANCEL", cancelEvent, alarm, school, 2, logicalExpiry);
+        client().sendAlarm(cancel);
+
+        JsonNode cancelData = requestBody.get().get("data");
+        assertThat(cancelData.get("type").asString()).isEqualTo("alarm_cancel");
+        assertThat(cancelData.get("event_id").asString()).isEqualTo(cancelEvent.toString());
+        assertThat(cancelData.get("revision").asInt()).isEqualTo(2);
+        assertThat(cancelData.get("alarm_expires_at").asLong()).isEqualTo(logicalExpiry.getEpochSecond());
+    }
+
+    @Test
+    void malformedSchoolEventIsRejectedBeforeOpeningAnyConnection() {
+        PushOutboxJob inconsistent = new PushOutboxJob(UUID.randomUUID(), UUID.randomUUID(), TOKEN,
+                "Alarm testowy — to tylko próba.", NOW, NOW.plusSeconds(120), UUID.randomUUID(), 1,
+                "START", EVENT_ID, UUID.randomUUID(), UUID.randomUUID(), 2, NOW.plusSeconds(600));
+
+        assertDeliveryFailure(Code.INVALID_PAYLOAD, false, () -> client().sendAlarm(inconsistent));
+        assertThat(requests).hasValue(0);
     }
 
     @Test

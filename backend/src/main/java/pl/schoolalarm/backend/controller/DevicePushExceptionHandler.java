@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pl.schoolalarm.backend.dto.ApiError;
 import pl.schoolalarm.backend.service.PushApiException;
 
-@RestControllerAdvice(assignableTypes = DevicePushController.class)
+@RestControllerAdvice(assignableTypes = {DevicePushController.class, SchoolAlarmController.class})
 public class DevicePushExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(DevicePushExceptionHandler.class);
 

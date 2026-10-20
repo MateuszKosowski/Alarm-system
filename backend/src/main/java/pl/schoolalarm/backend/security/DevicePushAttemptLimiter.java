@@ -12,7 +12,7 @@ import pl.schoolalarm.backend.config.PushApiProperties;
 
 @Component
 public class DevicePushAttemptLimiter {
-    public enum Operation { ENDPOINT, TEST, STATUS }
+    public enum Operation { ENDPOINT, TEST, STATUS, ALARM_STATUS, ALARM_RECEIPT, ALARM_COMMAND }
 
     private final PushApiProperties properties;
     private final TokenBucketRegistry<String> buckets;
@@ -36,11 +36,17 @@ public class DevicePushAttemptLimiter {
             case ENDPOINT -> properties.getEndpointDeviceLimit();
             case TEST -> properties.getTestDeviceLimit();
             case STATUS -> properties.getStatusDeviceLimit();
+            case ALARM_STATUS -> properties.getSchoolStatusDeviceLimit();
+            case ALARM_RECEIPT -> properties.getSchoolReceiptDeviceLimit();
+            case ALARM_COMMAND -> properties.getSchoolCommandDeviceLimit();
         };
         int ipLimit = switch (operation) {
             case ENDPOINT -> properties.getEndpointIpLimit();
             case TEST -> properties.getTestIpLimit();
             case STATUS -> properties.getStatusIpLimit();
+            case ALARM_STATUS -> properties.getSchoolStatusIpLimit();
+            case ALARM_RECEIPT -> properties.getSchoolReceiptIpLimit();
+            case ALARM_COMMAND -> properties.getSchoolCommandIpLimit();
         };
         String address = remoteAddress == null ? "" : remoteAddress;
         return buckets.reserve(Map.of(operation + ":device:" + deviceId, deviceLimit,

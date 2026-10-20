@@ -80,6 +80,45 @@ class DevicePushAttemptLimiterTest {
         assertThat(limiter.reserve(Operation.TEST, device, "192.0.2.1").allowed()).isFalse();
     }
 
+    @Test
+    void exhaustedSchoolStatusReceiptsAndSelfTestsDoNotConsumeCommandCapacity() {
+        PushApiProperties properties = new PushApiProperties();
+        properties.setSchoolStatusDeviceLimit(1);
+        properties.setSchoolReceiptDeviceLimit(1);
+        properties.setTestDeviceLimit(1);
+        properties.setSchoolCommandDeviceLimit(1);
+        DevicePushAttemptLimiter limiter = new DevicePushAttemptLimiter(new TestClock(), properties);
+        UUID device = UUID.randomUUID();
+        for (Operation operation : new Operation[]{Operation.ALARM_STATUS, Operation.ALARM_RECEIPT, Operation.TEST}) {
+            assertThat(limiter.reserve(operation, device, "192.0.2.1").allowed()).isTrue();
+            assertThat(limiter.reserve(operation, device, "192.0.2.1").allowed()).isFalse();
+        }
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, device, "192.0.2.1").allowed()).isTrue();
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, device, "192.0.2.1").allowed()).isFalse();
+    }
+
+    @Test
+    void schoolNatAndInstallationQuotasAreBothAtomicAndRefillGradually() {
+        PushApiProperties properties = new PushApiProperties();
+        properties.setSchoolCommandDeviceLimit(1);
+        properties.setSchoolCommandIpLimit(2);
+        TestClock clock = new TestClock();
+        DevicePushAttemptLimiter limiter = new DevicePushAttemptLimiter(clock, properties);
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, first, "192.0.2.1").allowed()).isTrue();
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, second, "192.0.2.1").allowed()).isTrue();
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, third, "192.0.2.1").allowed()).isFalse();
+        clock.advance(Duration.ofSeconds(30));
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, third, "192.0.2.1").allowed()).isTrue();
+        // The IP regains a token at 30s, but the first installation has not yet regained its 60s token.
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, first, "192.0.2.2").retryAfterSeconds()).isEqualTo(30);
+        clock.advance(Duration.ofSeconds(30));
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, first, "192.0.2.1").allowed()).isTrue();
+        assertThat(limiter.reserve(Operation.ALARM_COMMAND, second, "192.0.2.1").allowed()).isFalse();
+    }
+
     private static final class TestClock extends Clock {
         private Instant now = Instant.parse("2026-10-19T12:00:00Z");
         void advance(Duration duration) { now = now.plus(duration); }
