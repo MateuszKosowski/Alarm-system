@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// A native SDK snapshot, not a guarantee of a live connection or delivery.
 class PushStatus {
   const PushStatus({
@@ -11,6 +13,8 @@ class PushStatus {
     this.lastReceivedAt,
     this.lastNotificationPostedAt,
     this.lastDeliveryResult,
+    this.lastReceivedEventId,
+    this.schoolAlarms = const [],
   });
 
   factory PushStatus.fromMap(Map<Object?, Object?> values) {
@@ -28,6 +32,8 @@ class PushStatus {
       batteryOptimizationIgnored: values['batteryOptimizationIgnored'] == true,
       foregroundServiceEnabled: values['foregroundServiceEnabled'] == true,
       lastReceivedAt: _timestamp(values['lastReceivedAtMillis']),
+      lastReceivedEventId: values['lastReceivedEventId'] as String?,
+      schoolAlarms: _alarms(values['schoolAlarmStatus']),
       lastNotificationPostedAt: _timestamp(
         values['lastNotificationPostedAtMillis'],
       ),
@@ -51,6 +57,19 @@ class PushStatus {
   final DateTime? lastReceivedAt;
   final DateTime? lastNotificationPostedAt;
   final String? lastDeliveryResult;
+  final String? lastReceivedEventId;
+  final List<Map<String, dynamic>> schoolAlarms;
+
+  static List<Map<String, dynamic>> _alarms(Object? value) {
+    if (value is! String) return const [];
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is! List) return const [];
+      return decoded.whereType<Map<String, dynamic>>().toList();
+    } on FormatException {
+      return const [];
+    }
+  }
 
   bool get hasDeviceToken => deviceToken?.trim().isNotEmpty == true;
 

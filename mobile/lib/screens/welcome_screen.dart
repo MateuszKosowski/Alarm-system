@@ -73,17 +73,19 @@ class WelcomeScreen extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.5),
         ),
-        const SizedBox(height: 22),
-        const Divider(height: 1),
-        const SizedBox(height: 8),
-        TextButton(
-          key: const Key('demo-invitations-button'),
-          onPressed: busy ? null : onDemo,
-          child: const Text(
-            'Wypróbuj przykładowe zaproszenie',
-            textAlign: TextAlign.center,
+        if (AppModeScope.isDemo(context)) ...[
+          const SizedBox(height: 22),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          TextButton(
+            key: const Key('demo-invitations-button'),
+            onPressed: busy ? null : onDemo,
+            child: const Text(
+              'Wypróbuj przykładowe zaproszenie',
+              textAlign: TextAlign.center,
+            ),
           ),
-        ),
+        ],
       ],
     ),
   );

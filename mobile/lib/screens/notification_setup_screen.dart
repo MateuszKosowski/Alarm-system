@@ -16,11 +16,19 @@ class NotificationSetupScreen extends StatefulWidget {
     required this.controller,
     this.pushController,
     this.onBack,
+    this.onRemoteTest,
+    this.remoteTestMessage,
+    this.remoteTestEnabled,
+    this.remoteListenable,
   });
 
   final NotificationSetupController controller;
   final PushConnectionController? pushController;
   final VoidCallback? onBack;
+  final Future<void> Function()? onRemoteTest;
+  final String? Function()? remoteTestMessage;
+  final bool Function()? remoteTestEnabled;
+  final Listenable? remoteListenable;
 
   @override
   State<NotificationSetupScreen> createState() =>
@@ -98,6 +106,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
     animation: Listenable.merge([
       _controller,
       if (widget.pushController != null) widget.pushController!,
+      if (widget.remoteListenable != null) widget.remoteListenable!,
     ]),
     builder: (context, _) {
       final settings = _controller.settings;
@@ -383,7 +392,62 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                   'przy zamkniętej aplikacji. Ograniczenia systemowe i '
                   'ustawienia telefonu nadal mają znaczenie.',
             ),
-            if (widget.pushController != null) ...[
+            if (widget.onRemoteTest != null) ...[
+              const SizedBox(height: 18),
+              _SetupCard(
+                title: '6. Test połączenia z serwerem',
+                icon: Icons.cloud_done_outlined,
+                children: [
+                  const Text(
+                    'Ta próba dotyczy wyłącznie tego telefonu. Serwer wyśle powiadomienie przez Pushy, również przy zablokowanym ekranie.',
+                  ),
+                  const SizedBox(height: 16),
+                  ActionButton(
+                    key: const Key('remote-push-test-button'),
+                    label: 'Wyślij próbę na ten telefon',
+                    onPressed: !busy && widget.remoteTestEnabled?.call() == true
+                        ? () async {
+                            final approved = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text(
+                                  'Wysłać próbę na ten telefon?',
+                                ),
+                                content: const Text(
+                                  'Powiadomienie uruchomi dźwięk i wibracje. Możesz po wysłaniu zablokować ekran, aby sprawdzić odbiór w tle.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, false),
+                                    child: const Text('Wróć'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, true),
+                                    child: const Text('Wyślij próbę'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (approved == true && mounted) {
+                              await widget.onRemoteTest!();
+                            }
+                          }
+                        : null,
+                  ),
+                  if (widget.remoteTestMessage?.call() != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.remoteTestMessage!.call()!,
+                      key: const Key('remote-push-test-status'),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+            if (widget.pushController != null &&
+                AppModeScope.isDemo(context)) ...[
               const SizedBox(height: 18),
               PushDiagnosticsSection(
                 controller: widget.pushController!,

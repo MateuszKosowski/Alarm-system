@@ -8,10 +8,12 @@ import io.flutter.embedding.engine.FlutterEngine;
 import pl.schoolalarm.mobile.notifications.AlarmNotificationService;
 import pl.schoolalarm.mobile.notifications.AlarmNotificationsBridge;
 import pl.schoolalarm.mobile.push.PushNotificationsBridge;
+import pl.schoolalarm.mobile.session.SessionBridge;
 
 public class MainActivity extends FlutterActivity {
     private AlarmNotificationsBridge alarmNotifications;
     private PushNotificationsBridge pushNotifications;
+    private SessionBridge session;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,6 +38,7 @@ public class MainActivity extends FlutterActivity {
         super.configureFlutterEngine(flutterEngine);
         alarmNotifications = new AlarmNotificationsBridge(this, flutterEngine);
         pushNotifications = new PushNotificationsBridge(this, flutterEngine);
+        session = new SessionBridge(this, flutterEngine);
     }
 
     @Override
@@ -48,6 +51,10 @@ public class MainActivity extends FlutterActivity {
 
     @Override
     public void onDestroy() {
+        if (session != null) {
+            session.dispose();
+            session = null;
+        }
         if (pushNotifications != null) {
             pushNotifications.dispose();
             pushNotifications = null;

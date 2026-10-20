@@ -1,0 +1,7 @@
+{
+  "API_BASE_URL": "https://school-alarm-backend.onrender.com",
+  "API_TIMEOUT_SECONDS": 90,
+  "API_STATUS_REFRESH_SECONDS": 15,
+  "API_NATIVE_REFRESH_SECONDS": 2,
+  "DEMO_MODE": false
+}

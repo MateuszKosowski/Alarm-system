@@ -23,6 +23,7 @@ public final class PushRuntime {
     private static final String LAST_RECEIVED_AT = "last_received_at";
     private static final String LAST_POSTED_AT = "last_notification_posted_at";
     private static final String LAST_RESULT = "last_delivery_result";
+    private static final String LAST_EVENT_ID = "last_received_event_id";
     private static final String HISTORY = "received_event_history";
 
     private PushRuntime() {
@@ -120,6 +121,8 @@ public final class PushRuntime {
         status.put("lastReceivedAtMillis", nullableTimestamp(preferences, LAST_RECEIVED_AT));
         status.put("lastNotificationPostedAtMillis", nullableTimestamp(preferences, LAST_POSTED_AT));
         status.put("lastDeliveryResult", preferences.getString(LAST_RESULT, null));
+        status.put("lastReceivedEventId", preferences.getString(LAST_EVENT_ID, null));
+        status.put("schoolAlarmStatus", SchoolAlarmRuntime.stateJson(context));
         return status;
     }
 
@@ -147,6 +150,7 @@ public final class PushRuntime {
         }
         // Commit before signaling: process restarts cannot replay a just-received test.
         return preferences.edit().putString(HISTORY, history.serialize())
+                .putString(LAST_EVENT_ID, message.eventId())
                 .putLong(LAST_RECEIVED_AT, nowMillis).commit();
     }
 
@@ -170,6 +174,13 @@ public final class PushRuntime {
             editor.putLong(LAST_POSTED_AT, System.currentTimeMillis());
         }
         editor.commit();
+    }
+
+    static synchronized void recordSchoolDelivery(Context context, String eventId, String result,
+            boolean notificationPosted, long receivedAt) {
+        preferences(context).edit().putString(LAST_EVENT_ID, eventId)
+                .putLong(LAST_RECEIVED_AT, receivedAt).commit();
+        recordDelivery(context, result, notificationPosted);
     }
 
     private static Long nullableTimestamp(SharedPreferences preferences, String key) {

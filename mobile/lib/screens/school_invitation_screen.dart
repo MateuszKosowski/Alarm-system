@@ -212,7 +212,11 @@ class _SchoolInvitationScreenState extends State<SchoolInvitationScreen> {
               children: [
                 Flexible(
                   child: Text(
-                    widget.busy ? 'Zapisywanie…' : 'Dołącz testowo',
+                    widget.busy
+                        ? 'Dołączanie…'
+                        : AppModeScope.isDemo(context)
+                        ? 'Dołącz testowo'
+                        : 'Dołącz do szkoły',
                     textAlign: TextAlign.center,
                   ),
                 ),

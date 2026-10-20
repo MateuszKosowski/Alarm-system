@@ -243,6 +243,7 @@ class _TestContext {
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: true,
         membershipRepository: storage,
         notificationService: notifications,
         pushNotificationService: push,

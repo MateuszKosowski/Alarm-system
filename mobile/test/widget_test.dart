@@ -200,6 +200,7 @@ Future<void> _pumpApp(
 }) async {
   await tester.pumpWidget(
     AlarmSystemApp(
+      demoMode: true,
       membershipRepository: MemoryMembershipRepository(),
       scannerBuilder: scannerBuilder,
     ),

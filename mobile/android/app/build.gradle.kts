@@ -13,6 +13,12 @@ val publicSettingNames = setOf(
     "PUSH_TEST_CLOCK_SKEW_SECONDS",
     "PUSH_TEST_MAX_MESSAGE_LENGTH",
     "PUSH_TEST_HISTORY_LIMIT",
+    "SCHOOL_ALARM_MAX_TTL_SECONDS",
+    "NATIVE_API_CONNECT_TIMEOUT_SECONDS",
+    "NATIVE_API_READ_TIMEOUT_SECONDS",
+    "NATIVE_RECEIPT_RETRY_SECONDS",
+    "NATIVE_RECEIPT_MAX_PENDING",
+    "NATIVE_RECEIPT_MAX_AGE_SECONDS",
 )
 val localPublicSettings = rootProject.file("../../.env")
     .takeIf { it.isFile }
@@ -78,6 +84,18 @@ android {
             publicIntSetting("PUSH_TEST_MAX_MESSAGE_LENGTH", 240, 1..1000).toString())
         buildConfigField("int", "PUSH_TEST_HISTORY_LIMIT",
             publicIntSetting("PUSH_TEST_HISTORY_LIMIT", 128, 8..4096).toString())
+        buildConfigField("int", "SCHOOL_ALARM_MAX_TTL_SECONDS",
+            publicIntSetting("SCHOOL_ALARM_MAX_TTL_SECONDS", 86400, 60..86400).toString())
+        buildConfigField("int", "NATIVE_API_CONNECT_TIMEOUT_SECONDS",
+            publicIntSetting("NATIVE_API_CONNECT_TIMEOUT_SECONDS", 15, 1..120).toString())
+        buildConfigField("int", "NATIVE_API_READ_TIMEOUT_SECONDS",
+            publicIntSetting("NATIVE_API_READ_TIMEOUT_SECONDS", 30, 1..120).toString())
+        buildConfigField("int", "NATIVE_RECEIPT_RETRY_SECONDS",
+            publicIntSetting("NATIVE_RECEIPT_RETRY_SECONDS", 30, 10..3600).toString())
+        buildConfigField("int", "NATIVE_RECEIPT_MAX_PENDING",
+            publicIntSetting("NATIVE_RECEIPT_MAX_PENDING", 256, 8..2048).toString())
+        buildConfigField("int", "NATIVE_RECEIPT_MAX_AGE_SECONDS",
+            publicIntSetting("NATIVE_RECEIPT_MAX_AGE_SECONDS", 172800, 300..604800).toString())
     }
 
     signingConfigs {

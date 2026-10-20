@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 
+class AppModeScope extends InheritedWidget {
+  const AppModeScope({super.key, required this.demo, required super.child});
+  final bool demo;
+  static bool isDemo(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppModeScope>()?.demo ?? true;
+  @override
+  bool updateShouldNotify(AppModeScope oldWidget) => demo != oldWidget.demo;
+}
+
 class OnboardingLayout extends StatelessWidget {
   const OnboardingLayout({super.key, required this.child, this.onBack});
 
@@ -55,8 +64,10 @@ class OnboardingLayout extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  const PreviewNotice(),
+                  if (AppModeScope.isDemo(context)) ...[
+                    const SizedBox(height: 20),
+                    const PreviewNotice(),
+                  ],
                   const SizedBox(height: 28),
                   child,
                 ],

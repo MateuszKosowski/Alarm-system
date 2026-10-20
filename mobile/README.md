@@ -1,18 +1,16 @@
 # AlarmSystem — Android
 
-Pierwsze uruchomienie aplikacji Flutter. Aktualny etap to lokalny prototyp procesu
-odczytania kodu, dołączenia do szkoły i konfiguracji lokalnego alarmu testowego.
-Nie wykonuje żądań do backendu, nawet jeśli
-Docker jest uruchomiony. Możesz sprawdzić interfejs bez serwera i bez internetu
-na telefonie. Zdalny test używa Pushy i wymaga internetu; odbiornik włączasz jawnie
-przyciskiem. Powiadomienia, „Nie przeszkadzać”, dźwięk, wibracje, baterię,
-odbiór Pushy i lokalny test konfigurujesz w jednym widoku
-**Powiadomienia i uprawnienia**, dostępnym z **Twoja szkoła → Otwórz ustawienia**.
-Token i historię ostatniej próby pokazuje rozwijana **Diagnostyka połączenia**.
-Konto, rejestrację telefonu i wysyłkę bez VPS
-opisuje [instrukcja testu Pushy](../docs/pushy-test-android.md).
-Skaner używa modelu ML Kit dołączonego do APK, bez pobierania go przy
-pierwszym skanowaniu.
+Aplikacja Flutter łączy się z backendem HTTPS: odczytuje rzeczywisty QR,
+rejestruje instalację, zapisuje jej token w magazynie szyfrowanym przez Android
+Keystore i przywraca szkołę po ponownym uruchomieniu. Nauczyciel wysyła i odwołuje
+alarm testowy dla szkoły, a uczeń widzi aktualny stan. Odbiór Pushy i obsługa
+alarmów w tle działają natywnie, bez aktywnego ekranu Fluttera.
+
+Powiadomienia, „Nie przeszkadzać”, dźwięk, wibracje, baterię i odbiór Pushy
+konfigurujesz w **Twoja szkoła → Otwórz ustawienia**. W tym samym widoku są
+dwie różne próby: lokalna sygnalizacja oraz wysyłka z serwera na ten jeden telefon.
+Przycisk nauczyciela na głównym ekranie wysyła próbę do całej szkoły.
+Skaner ma model ML Kit dołączony do APK. Widgety i wersja iOS pozostają kolejnym etapem.
 
 ## Uruchomienie na telefonie
 
@@ -22,7 +20,7 @@ W katalogu `mobile` wykonaj:
 ```powershell
 flutter pub get
 flutter devices
-flutter run -d 129733e8
+flutter run -d 129733e8 --dart-define-from-file=config/server.json
 ```
 
 Ostatnia wartość to identyfikator obecnego telefonu testowego. Przy innym urządzeniu
@@ -32,10 +30,25 @@ hot reload, `R` hot restart, a `q` kończy sesję.
 APK do ręcznej instalacji można zbudować poleceniem:
 
 ```powershell
-flutter build apk --debug
+flutter build apk --debug --dart-define-from-file=config/server.json
 ```
 
 Plik: `build/app/outputs/flutter-apk/app-debug.apk`. To wersja debug, do lokalnych prób.
+
+`config/server.json` zawiera wyłącznie publiczną konfigurację kompilacji:
+
+- `API_BASE_URL` — stały origin HTTPS, bez loginu, hasła, ścieżki i sekretów;
+- `API_TIMEOUT_SECONDS` — domyślnie 90 sekund, aby uwzględnić uruchamianie serwera;
+- `API_STATUS_REFRESH_SECONDS` — domyślnie 15 sekund, odświeżanie statusu wyłącznie w aktywnej aplikacji;
+- `API_NATIVE_REFRESH_SECONDS` — domyślnie 2 sekundy, lokalny odczyt wyniku odbiornika Androida;
+- `DEMO_MODE` — `false` dla integracji z serwerem.
+
+Adres można też podać przez `--dart-define=API_BASE_URL=https://twoj-serwer.example`.
+Brak poprawnego adresu nie włącza demonstracji: aplikacja pokaże błąd konfiguracji.
+Adres nie pochodzi z kodu QR. Przekierowania HTTP są odrzucane, aby nie przesłać
+tokenu na inny host. Zmiana originu blokuje użycie zapisanej sesji poprzedniego serwera.
+Secret API Key Pushy pozostaje wyłącznie w zmiennych środowiskowych backendu.
+Nie dodawaj go do konfiguracji Fluttera, plików JSON ani APK.
 
 W `android/gradle.properties` wyłączono przyrostowy cache kompilatora Kotlina.
 Zapobiega to błędowi różnych dysków, gdy projekt jest na E:, a pakiety z Pub na C:.
@@ -48,8 +61,8 @@ Dotyczy to bibliotek Androida; hot reload kodu Darta pozostaje dostępny.
    urządzenie ją obsługuje. Po wyjściu z ekranu lub przejściu w tło aparat jest zatrzymywany.
 3. Odmowa dostępu do aparatu i przejście do ręcznego wpisania kodu.
 4. Ręczne wpisanie lub wklejenie kodu; niepoprawny format wyświetla błąd.
-5. Dwa przykładowe zaproszenia: uczeń oraz nauczyciel. Nie ma wyboru rzeczywistej roli
-   użytkownika; rolę zaproszenia w przyszłości zwróci serwer.
+5. Podgląd zaproszenia pobrany z serwera: szkoła, rola i ważność kodu. Użytkownik
+   nie wybiera uprawnień samodzielnie; określa je zapis zaproszenia w bazie.
 6. Formularz nauczyciela: wymagane imię, nazwisko i checkbox potwierdzenia. Walidacja
    obsługuje Unicode, polskie litery, złożone nazwiska, apostrofy i limit 100 znaków po
    normalizacji NFC. Checkbox jest tylko stanem UI.
@@ -59,35 +72,55 @@ Dotyczy to bibliotek Androida; hot reload kodu Darta pozostaje dostępny.
 8. Wspólny ekran konfiguracji uprawnień Androida, baterii i odbioru Pushy oraz
    prawdziwe lokalne powiadomienie testowe z dźwiękiem i wibracją, bez połączenia
    z serwerem.
-9. Rejestrację w Pushy, token telefonu i odbiór wiadomości `alarm_test` z panelu
-   dostawcy. Odbiornik jest natywny, niezależny od ekranu Fluttera. Faktyczny odbiór
-   podczas uśpienia wymaga prób na fizycznym urządzeniu. 18 października 2026
-   użytkownik potwierdził odbiór na realme 9 4G z Androidem 14 po usunięciu aplikacji
-   z ostatnich aplikacji i zablokowaniu ekranu. Dłuższy bezruch, LTE i restart
-   pozostają do osobnego sprawdzenia.
+9. Automatyczne przypisanie tokenu Pushy do zalogowanej instalacji po włączeniu
+   odbioru. Nie trzeba kopiować tokenów do Postmana.
+10. Zdalny test pojedynczego telefonu: **Otwórz ustawienia → Test połączenia
+    z serwerem**. Potwierdzenie dotyczy konkretnego `eventId`, nie poprzedniej próby.
+11. Dwa telefony lub telefon i emulator: nauczyciel **Wyślij alarm testowy**,
+    uczeń **Alarm testowy**, następnie nauczyciel **Odwołaj alarm** i uczeń
+    **Alarm odwołany**. Uczniowi nie pokazujemy przycisków zarządzania alarmami.
+12. Ponowienie po przerwaniu internetu, odtworzenie dołączenia po zamknięciu
+    procesu, opuszczenie szkoły bez internetu i dokończenie go po ponownym połączeniu.
+
+Przed próbą musisz wdrożyć backend z endpointami podglądu, odzyskiwania dołączenia,
+opuszczenia szkoły oraz alarmów opisanymi w kodzie tego repozytorium. Stare wdrożenie
+obsługujące wyłącznie `join`, `me` i test Pushy nie wystarczy. Utwórz szkołę i kody
+ucznia oraz nauczyciela w panelu wdrożonego serwera. Wysyłka szkolnego alarmu wymaga
+aktywnego przypisania Pushy u odbiorców. Brak odbiorców jest jawnie sygnalizowany.
+
+## Jawny tryb demonstracyjny
+
+Do podglądu bez backendu uruchom `flutter run --dart-define=DEMO_MODE=true`.
+Wtedy dostępne są dwa przykładowe zaproszenia i oznaczenie trybu testowego.
 
 Otwórz `demo/index.html` w przeglądarce na komputerze i zeskanuj jeden z dwóch kodów.
 Pliki SVG są lokalne — strona nie wysyła danych ani nie korzysta z usług generowania QR.
 Te same zaproszenia są dostępne przez przycisk **Wypróbuj przykładowe zaproszenie**
 w aplikacji. Publiczne kody demonstracyjne nie mają żadnych uprawnień w backendzie.
 
-Kody QR generowane w istniejącym panelu zawierają sam losowy kod Base64URL (43 znaki),
-bez zakodowanej nazwy szkoły i roli. Dlatego skanowanie takiego kodu działa, ale bez
-backendu aplikacja wyświetli ekran **Zaproszenie wymaga weryfikacji**. Sprawdzenie formatu
-nie potwierdza istnienia, ważności ani autentyczności zaproszenia.
+Kody QR z panelu zawierają sam losowy kod Base64URL (43 znaki), bez nazwy szkoły
+i roli. W trybie rzeczywistym rozpoznaje je backend. W demonstracji nieznany kod
+otworzy **Zaproszenie wymaga weryfikacji**; poprawny format nie nadaje uprawnień.
 
 ## Stan danych i ograniczenia
 
-Tryb testowy jest oznaczony w interfejsie. Żadne urządzenie nie jest rejestrowane
-w szkole przez backend. Aplikacja nie otrzymuje i nie generuje tokenów API ani nie
-zapisuje kodów QR. Zapamiętuje lokalnie nazwę szkoły, rolę oraz imię i nazwisko
-nauczyciela w prywatnych ustawieniach aplikacji (`SharedPreferencesAsync`). Po restarcie
-odtwarza ekran **Twoja szkoła**, bez ponownego skanowania. Potwierdzone opuszczenie
-szkoły usuwa ten zapis; odmowa lub anulowanie potwierdzenia zachowują przypisanie.
-Lokalny zapis nie nadaje żadnych uprawnień w backendzie. Przyszłe tokeny API będą
-wymagały osobnego, bezpiecznego magazynu, a rolę i szkołę zweryfikuje serwer.
+Aplikacja rzeczywista używa szyfrowanej koperty sesji: origin serwera, prywatny
+token API, identyfikator instalacji, szkoła, ostatni status oraz nieukończone operacje.
+Kod dołączenia, `requestId` i losowy `recoveryToken` są zachowane przed wysłaniem
+rejestracji. Ponowienie po utracie odpowiedzi używa identycznego żądania; po sukcesie
+dane zaproszenia i odzyskiwania są usuwane z koperty. Token API nie jest tokenem
+Pushy i nie trafia do zwykłych ustawień Fluttera, logów ani widoku diagnostycznego.
 
-Aplikacja nie odbiera alarmów z serwera. Status **Powiadomienia i dźwięk skonfigurowane**
+Brak internetu zachowuje ostatnie dane, ale widok oznacza brak aktualnego połączenia.
+HTTP 401 usuwa lokalne uprawnienia tej instalacji. Opuszczenie wymaga świadomego
+potwierdzenia po pięciu sekundach; po potwierdzeniu aplikacja wyłącza lokalne
+członkostwo i prosi serwer o unieważnienie. Gdy brakuje internetu, zachowuje w
+szyfrowanym magazynie wyłącznie sesję potrzebną do dokończenia tej operacji.
+
+Tryb demonstracyjny zapisuje wyłącznie dane prezentacji w `SharedPreferencesAsync`.
+Nigdy nie są one używane jako dowód członkostwa ani źródło uprawnień w trybie serwerowym.
+
+Status **Powiadomienia i dźwięk skonfigurowane**
 wynika automatycznie z odczytu wymaganych ustawień Androida. Nie wymaga testu ani
 checkboxów i nie potwierdza fizycznego odtworzenia dźwięku lub wibracji. Cofnięcie
 zgody lub zmiana ustawień aktualizują status przy powrocie do aplikacji; nieudany
@@ -95,14 +128,13 @@ odczyt nie zachowuje nieaktualnego zielonego potwierdzenia.
 Uprawnienia i ustawienia kanału powiadomień zapisuje Android; pozostają po zamknięciu
 aplikacji i po opuszczeniu szkoły. Aplikacja zapamiętuje też lokalnie sam fakt
 wcześniejszego wyświetlenia pytania o uprawnienie, aby obsłużyć jego trwałą odmowę.
-Ten znacznik nie zawiera danych osobowych. Kolejny etap obejmie
-połączenie z istniejącym API, bezpieczny magazyn tokenu i odtworzenie rejestracji instalacji.
-Zanim zostanie połączony formularz z API, należy ustalić sposób poznania roli zaproszenia:
-obecnie backend ma `join` i `me`, a nie osobny endpoint podglądu zaproszenia.
+Ten znacznik nie zawiera danych osobowych. Sam status uprawnień nie potwierdza
+dostarczenia wiadomości przez Pushy ani fizycznego usłyszenia sygnału.
 
 ## Lokalny test powiadomień i wyciszenie
 
-1. Zeskanuj przykładowy QR z `demo/index.html` i wybierz **Dołącz testowo**.
+1. Dołącz do rzeczywistej szkoły; przykładowe QR i **Dołącz testowo** działają tylko
+   po jawnym uruchomieniu `DEMO_MODE=true`.
 2. Na ekranie **Twoja szkoła** wybierz **Otwórz ustawienia**. Wszystkie kolejne
    czynności wykonujesz w jednym widoku **Powiadomienia i uprawnienia**;
    ustawienia systemowe otwierają się z odpowiednich przycisków.
@@ -136,8 +168,9 @@ obecnie backend ma `join` i `me`, a nie osobny endpoint podglądu zaproszenia.
    wyjątek DND, dźwięk, wibracje i głośność alarmów mają odpowiednie ustawienia.
 
 W tym samym widoku ustawisz wyjątek oszczędzania baterii i włączysz lub wyłączysz
-odbiór Pushy. **Diagnostyka połączenia** zawiera token telefonu i ostatni odebrany
-test; jest domyślnie zwinięta. Wyjście z konfiguracji nie wyłącza odbiornika.
+odbiór Pushy. Token przypisuje się automatycznie do backendu. Rozwijana
+**Diagnostyka połączenia** z ręcznym kopiowaniem tokenu pozostaje tylko w demonstracji.
+Wyjście z konfiguracji nie wyłącza odbiornika.
 
 Przetestuj zwykły tryb, wyciszony dzwonek oraz DND. Alarm używa atrybutów dźwięku
 `USAGE_ALARM`, dlatego korzysta z głośności alarmów zamiast dzwonka. Może zabrzmieć
@@ -209,7 +242,7 @@ Podstawy zachowania systemowego: [uprawnienie powiadomień](https://developer.an
 ```powershell
 flutter analyze
 flutter test
-flutter build apk --debug
+flutter build apk --debug --dart-define-from-file=config/server.json
 ```
 
 Testy obejmują ucznia i nauczyciela, wymaganie potwierdzenia, Unicode, niepoprawne kody,
@@ -234,7 +267,7 @@ Używają atrap silnika wibracji i zegara; nie uruchamiają sygnału na podłąc
 - [mobile_scanner](https://pub.dev/packages/mobile_scanner) — CameraX/ML Kit, model dołączony do aplikacji.
 - `flutter_localizations` — polskie komunikaty standardowych elementów Fluttera.
 - [unorm_dart](https://pub.dev/packages/unorm_dart) — normalizacja Unicode NFC zgodna z backendem.
-- [shared_preferences](https://pub.dev/packages/shared_preferences) — lokalny zapis szkoły i roli;
+- [shared_preferences](https://pub.dev/packages/shared_preferences) — demonstracyjny zapis szkoły i roli;
   nie służy do przechowywania tokenów API.
 - [Pushy Android SDK](https://pushy.me/docs/android/get-sdk) `1.0.129` — natywny
   odbiornik push. Secret API Key nie trafia do aplikacji, FCM jest wyłączone.

@@ -259,6 +259,52 @@ public final class AlarmNotificationService {
         return audible ? "displayed" : "sound_blocked";
     }
 
+    /** The same system-controlled alarm channel is used for school-wide test state changes. */
+    public String showSchoolAlarm(String alarmId, String message, boolean cancelled, long remainingMillis) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || manager == null) return "failed";
+        if (!notificationsEnabled()) return "notifications_disabled";
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
+        if (channel == null) channel = createChannel();
+        if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+            return "channel_disabled";
+        }
+        Map<String, Object> settings = getStatus();
+        boolean audible = Boolean.TRUE.equals(settings.get("soundEnabled"))
+                && ((Number) settings.get("alarmVolume")).intValue() > 0
+                && !Boolean.TRUE.equals(settings.get("dndBlocksAlarm"));
+        PendingIntent open = PendingIntent.getActivity(context, alarmId.hashCode(),
+                new Intent(context, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification notification = new Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_alarm_notification)
+                .setContentTitle(cancelled ? "Alarm testowy odwołany" : "ALARM TESTOWY — AlarmSystem")
+                .setContentText(message)
+                .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(false)
+                .setTimeoutAfter(cancelled ? 0 : Math.max(1, remainingMillis))
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true)
+                .build();
+        manager.notify("school_alarm_" + alarmId, 0, notification);
+        if (!cancelled && channel.shouldVibrate()
+                && !Boolean.TRUE.equals(settings.get("dndBlocksAlarm"))) {
+            try { AndroidPushTestVibration.play(context); }
+            catch (RuntimeException failure) { audible = false; }
+        } else if (cancelled) {
+            testVibration.stop();
+        }
+        return audible ? "displayed" : "sound_blocked";
+    }
+
+    public void clearSchoolAlarm(String alarmId) {
+        if (manager != null) manager.cancel("school_alarm_" + alarmId, 0);
+    }
+
     public static final class NotReadyException extends RuntimeException {
         private final Map<String, Object> status;
 

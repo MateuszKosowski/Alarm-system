@@ -25,10 +25,15 @@ public final class PushMessageReceiver extends BroadcastReceiver {
             }
             Map<String, Object> data = new LinkedHashMap<>();
             // Read only the supported schema. Extra transport metadata cannot change behavior.
-            for (String name : new String[] {"type", "event_id", "issued_at", "expires_at", "message"}) {
+            for (String name : new String[] {"type", "event_id", "issued_at", "expires_at", "message",
+                    "alarm_id", "school_id", "revision", "alarm_expires_at"}) {
                 data.put(name, extras.get(name));
             }
-            long nowMillis = System.currentTimeMillis();
+            long nowMillis = SchoolAlarmRuntime.nowMillis(context);
+            if ("alarm_start".equals(data.get("type")) || "alarm_cancel".equals(data.get("type"))) {
+                SchoolAlarmRuntime.receive(context, data, nowMillis);
+                return;
+            }
             PushTestMessage message = PushTestMessage.parse(data, nowMillis / 1_000,
                     BuildConfig.PUSH_TEST_MAX_TTL_SECONDS, BuildConfig.PUSH_TEST_CLOCK_SKEW_SECONDS,
                     BuildConfig.PUSH_TEST_MAX_MESSAGE_LENGTH);

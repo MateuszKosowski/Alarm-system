@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'config/app_theme.dart';
+import 'config/api_config.dart';
 import 'controller/onboarding_controller.dart';
 import 'controller/notification_setup_controller.dart';
 import 'controller/push_connection_controller.dart';
@@ -20,8 +21,12 @@ import 'screens/school_invitation_screen.dart';
 import 'screens/school_home_screen.dart';
 import 'screens/restoring_membership_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'screens/connected_school_home.dart';
 import 'service/notification_service.dart';
 import 'service/push_notification_service.dart';
+import 'service/school_api.dart';
+import 'service/session_store.dart';
+import 'widgets/onboarding_layout.dart';
 import 'widgets/demo_invitation_sheet.dart';
 import 'widgets/leave_school_dialog.dart';
 
@@ -33,6 +38,9 @@ class AlarmSystemApp extends StatelessWidget {
     this.notificationService,
     this.membershipRepository,
     this.pushNotificationService,
+    this.demoMode,
+    this.api,
+    this.sessionStore,
   });
 
   final InvitationRepository? invitationRepository;
@@ -40,6 +48,9 @@ class AlarmSystemApp extends StatelessWidget {
   final NotificationService? notificationService;
   final MembershipRepository? membershipRepository;
   final PushNotificationService? pushNotificationService;
+  final bool? demoMode;
+  final SchoolApi? api;
+  final SessionStore? sessionStore;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -49,16 +60,30 @@ class AlarmSystemApp extends StatelessWidget {
     locale: const Locale('pl'),
     supportedLocales: const [Locale('pl')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: _OnboardingHome(
-      repository: invitationRepository ?? DemoInvitationRepository(),
-      scannerBuilder: scannerBuilder,
-      notificationService:
-          notificationService ?? const AndroidNotificationService(),
-      membershipRepository:
-          membershipRepository ?? SharedPreferencesMembershipRepository(),
-      pushNotificationService:
-          pushNotificationService ?? const AndroidPushNotificationService(),
-    ),
+    builder: (context, child) =>
+        AppModeScope(demo: demoMode ?? ApiConfig.demoMode, child: child!),
+    home: (demoMode ?? ApiConfig.demoMode)
+        ? _OnboardingHome(
+            repository: invitationRepository ?? DemoInvitationRepository(),
+            scannerBuilder: scannerBuilder,
+            notificationService:
+                notificationService ?? const AndroidNotificationService(),
+            membershipRepository:
+                membershipRepository ?? SharedPreferencesMembershipRepository(),
+            pushNotificationService:
+                pushNotificationService ??
+                const AndroidPushNotificationService(),
+          )
+        : ConnectedSchoolHome(
+            api: api,
+            store: sessionStore,
+            notificationService:
+                notificationService ?? const AndroidNotificationService(),
+            pushService:
+                pushNotificationService ??
+                const AndroidPushNotificationService(),
+            scannerBuilder: scannerBuilder,
+          ),
   );
 }
 

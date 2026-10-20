@@ -56,6 +56,7 @@ void main() {
     final notifications = _FakeNotificationService();
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: true,
         membershipRepository: storage,
         notificationService: notifications,
         pushNotificationService: _FakePushNotificationService(),
@@ -360,6 +361,7 @@ Future<void> _openApp(
 ) async {
   await tester.pumpWidget(
     AlarmSystemApp(
+      demoMode: true,
       membershipRepository: storage,
       notificationService: notifications,
       pushNotificationService: _FakePushNotificationService(),
