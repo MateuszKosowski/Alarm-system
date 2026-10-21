@@ -129,6 +129,154 @@ void main() {
     },
   );
   test(
+    'native authenticated revocation clears matching membership without HTTP',
+    () async {
+      final api = FakeSchoolApi();
+      final store = FakeSessionStore(savedSession());
+      final controller = ConnectedSchoolController(api, store);
+      addTearDown(controller.dispose);
+      await controller.restore();
+      api.calls.clear();
+
+      await controller.syncPush(
+        const PushStatus(
+          revokedDeviceId: testDeviceId,
+          revokedApiBaseUrl: testOrigin,
+        ),
+      );
+
+      expect(api.calls, isEmpty);
+      expect(controller.hasSession, isFalse);
+      expect(controller.membership, isNull);
+      expect(controller.alarms, isEmpty);
+      expect(controller.accessRevocationCount, 1);
+      expect(store.saved, isNull);
+      expect(store.nativeMembership, isNull);
+      expect(controller.error, contains('Dostęp tego telefonu'));
+    },
+  );
+
+  test(
+    'native revocation from another installation or server is ignored',
+    () async {
+      final controller = ConnectedSchoolController(
+        FakeSchoolApi(),
+        FakeSessionStore(savedSession()),
+      );
+      addTearDown(controller.dispose);
+      await controller.restore();
+      await controller.syncPush(
+        const PushStatus(
+          revokedDeviceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          revokedApiBaseUrl: testOrigin,
+        ),
+      );
+      await controller.syncPush(
+        const PushStatus(
+          revokedDeviceId: testDeviceId,
+          revokedApiBaseUrl: 'https://other.example',
+        ),
+      );
+      expect(controller.hasSession, isTrue);
+      expect(controller.accessRevocationCount, 0);
+    },
+  );
+
+  test(
+    'a response arriving after native revocation cannot restore membership',
+    () async {
+      final api = FakeSchoolApi();
+      final store = FakeSessionStore(savedSession());
+      final controller = ConnectedSchoolController(api, store);
+      addTearDown(controller.dispose);
+      await controller.restore();
+      final delayed = Completer<Map<String, dynamic>>();
+      api.handler = (call) =>
+          call.path == '/api/devices/me' ? delayed.future : api.defaults(call);
+      final refresh = controller.refresh();
+      await Future<void>.delayed(Duration.zero);
+      await controller.syncPush(
+        const PushStatus(
+          revokedDeviceId: testDeviceId,
+          revokedApiBaseUrl: testOrigin,
+        ),
+      );
+      delayed.complete({
+        'deviceId': testDeviceId,
+        'schoolId': testSchoolId,
+        'schoolName': 'Stale school',
+        'role': 'STUDENT',
+      });
+      await refresh;
+      expect(controller.hasSession, isFalse);
+      expect(controller.membership, isNull);
+      expect(store.saved, isNull);
+      expect(store.nativeMembership, isNull);
+    },
+  );
+
+  test('a new join waits for the revoked session cleanup to finish', () async {
+    final api = FakeSchoolApi();
+    final store = _DelayedClearSessionStore();
+    final controller = ConnectedSchoolController(api, store);
+    addTearDown(controller.dispose);
+    await controller.restore();
+    api.calls.clear();
+    final revoke = controller.syncPush(
+      const PushStatus(
+        revokedDeviceId: testDeviceId,
+        revokedApiBaseUrl: testOrigin,
+      ),
+    );
+    expect(controller.hasSession, isFalse);
+    expect(controller.revoking, isTrue);
+    expect(controller.canMutate, isFalse);
+    await controller.preview(testCode);
+    expect(api.calls, isEmpty);
+    store.finishClear.complete();
+    await revoke;
+    expect(controller.revoking, isFalse);
+    expect(controller.canMutate, isTrue);
+    await controller.preview(testCode);
+    expect(controller.invitation, isNotNull);
+  });
+
+  test(
+    'native revocation during restore leaves the loading screen for welcome',
+    () async {
+      final controller = ConnectedSchoolController(
+        FakeSchoolApi(),
+        _RejectedNativeMembershipStore(),
+      );
+      addTearDown(controller.dispose);
+      await controller.restore();
+      expect(controller.initialized, isFalse);
+      expect(controller.hasSession, isTrue);
+      await controller.syncPush(
+        const PushStatus(
+          revokedDeviceId: testDeviceId,
+          revokedApiBaseUrl: testOrigin,
+        ),
+      );
+      expect(controller.initialized, isTrue);
+      expect(controller.hasSession, isFalse);
+      expect(controller.membership, isNull);
+    },
+  );
+
+  test('permission denied does not remove a valid school membership', () async {
+    final api = FakeSchoolApi();
+    final store = FakeSessionStore(savedSession());
+    final controller = ConnectedSchoolController(api, store);
+    addTearDown(controller.dispose);
+    await controller.restore();
+    api.handler = (_) => throw const ApiFailure('forbidden', status: 403);
+    await controller.refresh();
+    expect(controller.hasSession, isTrue);
+    expect(store.saved, isNotNull);
+    expect(controller.accessRevocationCount, 0);
+  });
+  test(
     'display-only cached membership does not prove server registration',
     () async {
       final store = FakeSessionStore({
@@ -197,7 +345,8 @@ void main() {
           deviceToken: 'routing-token-second',
         ),
       );
-      expect(api.calls.last.body, {'token': 'routing-token-second'});
+      expect(api.calls.last.body!['token'], 'routing-token-second');
+      expect(api.calls.last.body!['requestId'], isA<String>());
       await c.syncPush(const PushStatus(supported: true));
       expect(api.calls.last.method, 'DELETE');
       expect(c.pushLinked, isFalse);
@@ -414,4 +563,24 @@ void main() {
       expect(c.canManageAlarms, isFalse);
     },
   );
+}
+
+class _DelayedClearSessionStore extends FakeSessionStore {
+  _DelayedClearSessionStore() : super(savedSession());
+  final finishClear = Completer<void>();
+
+  @override
+  Future<void> clearMembership() async {
+    await finishClear.future;
+    await super.clearMembership();
+  }
+}
+
+class _RejectedNativeMembershipStore extends FakeSessionStore {
+  _RejectedNativeMembershipStore() : super(savedSession());
+
+  @override
+  Future<void> setMembership(Map<String, dynamic> value) async {
+    throw StateError('native membership was revoked');
+  }
 }

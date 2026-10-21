@@ -14,6 +14,9 @@ class PushStatus {
     this.lastNotificationPostedAt,
     this.lastDeliveryResult,
     this.lastReceivedEventId,
+    this.revokedDeviceId,
+    this.revokedApiBaseUrl,
+    this.pushRegistrationProof,
     this.schoolAlarms = const [],
   });
 
@@ -33,6 +36,9 @@ class PushStatus {
       foregroundServiceEnabled: values['foregroundServiceEnabled'] == true,
       lastReceivedAt: _timestamp(values['lastReceivedAtMillis']),
       lastReceivedEventId: values['lastReceivedEventId'] as String?,
+      revokedDeviceId: values['revokedDeviceId'] as String?,
+      revokedApiBaseUrl: values['revokedApiBaseUrl'] as String?,
+      pushRegistrationProof: _proof(values['pushRegistrationProof']),
       schoolAlarms: _alarms(values['schoolAlarmStatus']),
       lastNotificationPostedAt: _timestamp(
         values['lastNotificationPostedAtMillis'],
@@ -58,7 +64,28 @@ class PushStatus {
   final DateTime? lastNotificationPostedAt;
   final String? lastDeliveryResult;
   final String? lastReceivedEventId;
+
+  /// Native authentication failure for one membership, scoped to its server.
+  final String? revokedDeviceId;
+  final String? revokedApiBaseUrl;
+
+  /// Silent delivery proof scoped and validated by the native membership store.
+  final Map<String, String>? pushRegistrationProof;
   final List<Map<String, dynamic>> schoolAlarms;
+
+  static Map<String, String>? _proof(Object? value) {
+    if (value is! Map) return null;
+    final requestId = value['requestId'];
+    final nonce = value['nonce'];
+    if (requestId is! String ||
+        !RegExp(r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$')
+            .hasMatch(requestId) ||
+        nonce is! String ||
+        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(nonce)) {
+      return null;
+    }
+    return {'requestId': requestId, 'nonce': nonce};
+  }
 
   static List<Map<String, dynamic>> _alarms(Object? value) {
     if (value is! String) return const [];

@@ -16,7 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Exercises the actual deployed V11 -> V13 upgrade against retained installation data. */
+/** Exercises the deployed V11 -> current schema upgrade against retained installation data. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestDatabaseConfiguration.class)
@@ -64,6 +64,9 @@ class MembershipMigrationUpgradeIntegrationTests {
                 assertThat(jdbc.queryForObject("SELECT last_name FROM persons WHERE id=?", String.class, person)).isEqualTo("Kowalska");
                 assertThat(jdbc.queryForObject("SELECT device_id FROM push_endpoints WHERE id=?", UUID.class, endpoint)).isEqualTo(device);
                 assertThat(jdbc.queryForObject("SELECT token FROM push_endpoints WHERE id=?", String.class, endpoint)).isEqualTo("retained-test-routing-token");
+                assertThat(jdbc.queryForObject("SELECT active FROM push_endpoints WHERE id=?", Boolean.class, endpoint)).isTrue();
+                assertThat(jdbc.queryForObject("SELECT binding_version FROM push_endpoints WHERE id=?", UUID.class, endpoint)).isNotNull();
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM push_binding_challenges", Integer.class)).isZero();
                 assertThat(jdbc.queryForObject("SELECT code FROM school_join_codes WHERE school_id=?", String.class, school)).isEqualTo("retained-invite");
                 assertThat(jdbc.queryForObject("SELECT encrypted_secret FROM system_admin_mfa WHERE username='retained-admin'", String.class)).isEqualTo("retained-ciphertext");
                 assertThat(jdbc.queryForObject("SELECT name FROM alarm_categories WHERE id=1", String.class)).isEqualTo("Retained category");

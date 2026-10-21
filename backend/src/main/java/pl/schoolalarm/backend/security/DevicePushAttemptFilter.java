@@ -23,6 +23,7 @@ import pl.schoolalarm.backend.security.DevicePushAttemptLimiter.Operation;
 public final class DevicePushAttemptFilter extends OncePerRequestFilter {
     private static final List<Route> ROUTES = List.of(
             route(HttpMethod.PUT, "/api/devices/me/push-endpoint", Operation.ENDPOINT),
+            route(HttpMethod.POST, "/api/devices/me/push-endpoint/confirm", Operation.ENDPOINT),
             route(HttpMethod.DELETE, "/api/devices/me/push-endpoint", Operation.ENDPOINT),
             route(HttpMethod.POST, "/api/devices/me/push-tests", Operation.TEST),
             route(HttpMethod.GET, "/api/devices/me/push-tests/{eventId}", Operation.STATUS),

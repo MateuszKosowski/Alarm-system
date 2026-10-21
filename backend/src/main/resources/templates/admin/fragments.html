@@ -6,6 +6,7 @@
     <title th:text="${title} + ' · AlarmSystem'">AlarmSystem</title>
     <link rel="icon" type="image/svg+xml" th:href="@{/admin/static/favicon.svg}">
     <link rel="stylesheet" th:href="@{/admin/static/panel.css}">
+    <script th:src="@{/admin/static/panel.js}" defer></script>
 </head>
 <body>
 <aside class="sidebar" th:fragment="sidebar">
@@ -19,8 +20,6 @@
             <span>Przegląd</span>
         </a>
         <div class="nav-label">Dane systemu</div>
-        <a class="nav-link" th:classappend="${selectedTable == 'device-recovery'} ? 'is-active' : ''"
-           th:href="@{/admin/device-recovery}"><span>Odzyskiwanie instalacji</span></a>
         <th:block th:each="entry : ${tables}"
                   th:with="recordPath=${entry.slug == 'schools' ? '/admin/schools' : (entry.slug == 'school_join_codes' ? '/admin/join-codes' : '/admin/records/' + entry.slug)}">
             <a class="nav-link"
@@ -28,14 +27,18 @@
                th:attr="aria-current=${selectedTable == entry.slug} ? 'page' : null"
                th:href="@{${recordPath}}">
                 <span th:text="${entry.label}">Tabela</span>
-                <span class="nav-count" th:text="${entry.rowCount}">0</span>
+                <span class="nav-count" th:attr="data-refresh-region=${'count-' + entry.slug}" th:text="${entry.rowCount}">0</span>
             </a>
         </th:block>
     </nav>
     <div class="sidebar-note">Administracja całym systemem</div>
 </aside>
 <header class="topbar" th:fragment="topbar">
-    <span class="topbar-label">Panel administratora</span>
+    <div class="topbar-tools">
+        <span class="topbar-label">Panel administratora</span>
+        <button class="button button-quiet" type="button" data-refresh-button hidden>Odśwież dane</button>
+        <span class="refresh-status" data-refresh-status role="status" aria-live="polite"></span>
+    </div>
     <div class="account">
         <span class="account-name" th:text="${currentUsername}">Administrator</span>
         <form th:action="@{/logout}" method="post">

@@ -18,6 +18,7 @@ import pl.schoolalarm.backend.model.DeviceJoinInvitation;
 import pl.schoolalarm.backend.model.DeviceRecord;
 import pl.schoolalarm.backend.model.PersonRecord;
 import pl.schoolalarm.backend.model.PushOutboxChanged;
+import pl.schoolalarm.backend.model.PushBindingChanged;
 import pl.schoolalarm.backend.repository.DeviceRepository;
 import pl.schoolalarm.backend.repository.PersonRepository;
 import pl.schoolalarm.backend.repository.MembershipJoinRepository;
@@ -105,6 +106,7 @@ public class DeviceService {
         }
         repository.revoke(device.id());
         events.publishEvent(new PushOutboxChanged());
+        events.publishEvent(new PushBindingChanged());
     }
 
     private DeviceJoinInvitation validInvitation(String code) {

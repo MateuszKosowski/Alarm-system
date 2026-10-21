@@ -27,6 +27,12 @@ public class PushSchedulingConfiguration {
         return scheduler("push-outbox-recovery-");
     }
 
+    @Bean(destroyMethod = "shutdown")
+    ThreadPoolTaskScheduler pushBindingScheduler() { return scheduler("push-binding-"); }
+
+    @Bean(destroyMethod = "shutdown")
+    ThreadPoolTaskScheduler pushBindingRecoveryScheduler() { return scheduler("push-binding-recovery-"); }
+
     private ThreadPoolTaskScheduler scheduler(String prefix) {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);

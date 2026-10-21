@@ -44,6 +44,11 @@ form { margin: 0; }
 .main-area { min-width: 0; }
 .topbar { display: flex; justify-content: space-between; align-items: center; height: 74px; padding: 0 36px; border-bottom: 1px solid var(--line); background: var(--paper); }
 .topbar-label { color: var(--muted); font-size: 12px; }
+.topbar-tools { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.refresh-status { color: var(--muted); font-size: 11px; }
+.refresh-status:empty { display: none; }
+.refresh-status .inline-link { font-size: inherit; }
+[hidden] { display: none !important; }
 .account { display: flex; align-items: center; gap: 16px; }
 .account-name { max-width: 250px; overflow-wrap: anywhere; font-size: 12px; font-weight: 600; }
 .page { max-width: 1540px; margin: 0 auto; padding: 36px; }
@@ -53,6 +58,8 @@ form { margin: 0; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 40px; padding: 9px 16px; border: 1px solid transparent; border-radius: 7px; font-size: 13px; font-weight: 600; line-height: 1.4; cursor: pointer; white-space: nowrap; }
 .button-primary { background: var(--accent); color: white; }
 .button-primary:hover { background: var(--accent-dark); }
+.button-danger { background: #a52b33; color: white; }
+.button-danger:hover { background: #852029; }
 .button-secondary { background: white; border-color: var(--line); color: var(--ink); }
 .button-secondary:hover { background: #f0f4f5; }
 .button-quiet { min-height: 36px; background: transparent; color: var(--muted); padding: 8px 10px; }
@@ -150,6 +157,21 @@ tbody tr:hover { background: #fafcfc; }
 .code-input { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 24px; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
 .inline-link { color: var(--accent); font-size: 12px; font-weight: 600; }
 .inline-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.link-danger { color: #a52b33; }
+.deletion-card { max-width: 900px; padding: 28px; }
+.deletion-description { margin: 12px 0 20px; color: var(--muted); }
+.deletion-details { display: grid; gap: 10px; margin: 0 0 22px; }
+.deletion-details > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; }
+.deletion-details dt { color: var(--muted); }
+.deletion-details dd { margin: 0; overflow-wrap: anywhere; }
+.deletion-counts { list-style: none; padding: 0; margin: 0 0 24px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.deletion-counts li { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 16px; }
+.deletion-counts li + li { border-top: 1px solid var(--line); }
+.deletion-counts strong { font-variant-numeric: tabular-nums; }
+.deletion-phone-note p { margin: 7px 0 0; }
+.deletion-form { border-top: 1px solid var(--line); padding-top: 24px; }
+.confirmation-value { padding: 12px; background: #f5f8f9; border-radius: 7px; overflow-wrap: anywhere; user-select: all; }
+.deletion-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .notice .inline-link { display: inline-block; margin-left: 6px; }
 .join-code-create { align-items: start; }
 .join-code-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .55fr); gap: 18px; }
@@ -198,6 +220,8 @@ tbody tr:hover { background: #fafcfc; }
     .nav-label, .sidebar-note { display: none; }
     .nav-link { white-space: nowrap; padding: 9px 11px; flex: 0 0 auto; font-size: 12px; gap: 8px; }
     .topbar { height: 61px; padding: 0 22px; }
+    .topbar-tools { flex-wrap: wrap; gap: 0 8px; }
+    .refresh-status { flex-basis: 100%; font-size: 10px; }
     .page { padding: 26px 22px; }
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .page-heading { margin-bottom: 24px; }
@@ -223,6 +247,7 @@ tbody tr:hover { background: #fafcfc; }
     .card-heading .muted { font-size: 10px; }
     .pagination { padding: 15px 18px; align-items: flex-start; flex-direction: column; gap: 12px; }
     .topbar-label { font-size: 11px; }
+    .topbar-tools .topbar-label { display: none; }
     .account { gap: 8px; }
     .account-name { max-width: 120px; font-size: 11px; }
     .auth-page { padding: 30px 16px; }
@@ -236,6 +261,9 @@ tbody tr:hover { background: #fafcfc; }
     .join-form-actions .field-help { max-width: none; }
     .invitation-card { grid-template-columns: 1fr; padding: 24px 20px; gap: 30px; }
     .join-qr-code { width: 280px; }
+    .deletion-card { padding: 20px; }
+    .deletion-details > div { grid-template-columns: 1fr; gap: 3px; }
+    .deletion-actions { flex-direction: column-reverse; }
 }
 @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }

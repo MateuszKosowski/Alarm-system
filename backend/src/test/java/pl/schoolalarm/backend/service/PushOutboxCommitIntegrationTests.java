@@ -167,25 +167,17 @@ class PushOutboxCommitIntegrationTests {
     }
 
     @Test
-    void endpointRotationWakesOnlyAfterCommit() throws Exception {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            service.register(device, TOKEN);
-            verifyNoInteractions(dispatcher);
-        });
-
-        verify(outbox).skipPendingForEndpoint(endpoint.id());
-        verify(endpoints).setActive(endpoint.id(), false);
-        verify(endpoints).create(device.id(), PROVIDER_ID, TOKEN);
-        var order = inOrder(connection, dispatcher);
-        order.verify(connection).commit();
-        order.verify(dispatcher).wakeUp();
+    void legacyRegistrationCannotRotateAnEndpointWithoutProof() throws Exception {
+        assertThatThrownBy(() -> service.register(device, TOKEN)).isInstanceOfSatisfying(PushApiException.class,
+                failure -> assertThat(failure.code()).isEqualTo("PUSH_VERIFICATION_REQUIRED"));
+        verifyNoInteractions(outbox,dispatcher);
+        verify(endpoints,never()).setActive(any(),any(Boolean.class));
+        verify(endpoints,never()).create(any(),eq(PROVIDER_ID),any());
+        verify(connection).rollback();
     }
 
     @Test
     void failedEndpointRotationDoesNotWakeForItsRolledBackDeactivation() throws Exception {
-        when(endpoints.create(device.id(), PROVIDER_ID, TOKEN))
-                .thenThrow(new DataIntegrityViolationException("test-only duplicate token"));
-
         assertThatThrownBy(() -> service.register(device, TOKEN)).isInstanceOf(PushApiException.class);
 
         verify(connection).rollback();

@@ -483,6 +483,9 @@ class _FakeNotificationService implements NotificationService {
   Future<void> openPolicySettings() async {}
 
   @override
+  Future<void> openDndExceptionSettings() async {}
+
+  @override
   Future<void> openChannelSettings() async {}
 
   @override

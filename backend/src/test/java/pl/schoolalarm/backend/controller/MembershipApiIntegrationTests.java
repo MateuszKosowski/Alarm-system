@@ -31,11 +31,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -161,52 +158,21 @@ class MembershipApiIntegrationTests {
     }
 
     @Test
-    void reinstallCannotClaimInactiveHistoricalPushRouteUntilAdministratorExplicitlyReleasesIt() throws Exception {
-        UUID school = school();
-        String code = invitation(school, 1);
-        Map<String, Object> old = body(join(joinBody(code, UUID.randomUUID(), tokens.generate(), null, null)));
-        Map<String, Object> replacement = body(join(joinBody(code, UUID.randomUUID(), tokens.generate(), null, null)));
-        String pushToken = tokens.generate();
-        UUID oldEndpoint = register((String) old.get("apiToken"), pushToken);
-        mvc.perform(delete("/api/devices/me").header("Authorization", "Bearer " + old.get("apiToken")))
-                .andExpect(status().isNoContent());
-        mvc.perform(put("/api/devices/me/push-endpoint").header("Authorization", "Bearer " + replacement.get("apiToken"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + pushToken + "\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PUSH_ENDPOINT_CONFLICT"));
-
+    void removedManualRecoveryRoutesCannotReleaseAnyInstallation() throws Exception {
+        UUID device = UUID.fromString((String) body(join(joinBody(invitation(school(), 1),
+                UUID.randomUUID(), tokens.generate(), null, null))).get("deviceId"));
         MockHttpSession verified = administratorSession();
-        mvc.perform(get("/admin/device-recovery").param("deviceId", (String) old.get("deviceId"))
+        mvc.perform(get("/admin/device-recovery").param("deviceId", device.toString())
                         .with(user("recovery-admin").roles("SYSTEM_ADMIN")).session(verified))
-                .andExpect(status().isOk()).andExpect(model().attributeExists("installation"));
-        mvc.perform(post("/admin/devices/" + old.get("deviceId") + "/release-push-route")
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/admin/devices/" + device + "/release-push-route")
                         .with(user("recovery-admin").roles("SYSTEM_ADMIN")).session(verified).with(csrf())
                         .param("confirmation", "RELEASE"))
-                .andExpect(status().is3xxRedirection());
-        UUID newEndpoint = register((String) replacement.get("apiToken"), pushToken);
-        assertThat(newEndpoint).isNotEqualTo(oldEndpoint);
-        assertThat(jdbc.queryForObject("SELECT device_id FROM push_endpoints WHERE id = ?", UUID.class, oldEndpoint).toString())
-                .isEqualTo(old.get("deviceId"));
-        assertThat(jdbc.queryForObject("SELECT device_id FROM push_endpoints WHERE id = ?", UUID.class, newEndpoint).toString())
-                .isEqualTo(replacement.get("deviceId"));
-        assertThat(jdbc.queryForObject("SELECT released_for_reassignment FROM push_endpoints WHERE id = ?", Boolean.class, oldEndpoint)).isTrue();
-        assertThat(jdbc.queryForObject("SELECT administrator_username FROM membership_push_route_releases WHERE device_id = ?", String.class, UUID.fromString((String) old.get("deviceId"))))
-                .isEqualTo("recovery-admin");
-    }
-
-    @Test
-    void manualRecoveryRequiresMfaCsrfAndExplicitConfirmation() throws Exception {
-        UUID device = UUID.fromString((String) body(join(joinBody(invitation(school(), 1), UUID.randomUUID(), tokens.generate(), null, null))).get("deviceId"));
-        String path = "/admin/devices/" + device + "/release-push-route";
-        mvc.perform(post(path).with(user("recovery-admin").roles("SYSTEM_ADMIN")).with(csrf())
-                        .param("confirmation", "RELEASE"))
-                .andExpect(redirectedUrl("/mfa"));
-        mvc.perform(post(path).with(user("recovery-admin").roles("SYSTEM_ADMIN")).session(administratorSession())
-                        .param("confirmation", "RELEASE"))
-                .andExpect(status().isForbidden());
-        mvc.perform(post(path).with(user("recovery-admin").roles("SYSTEM_ADMIN")).session(administratorSession())
-                        .with(csrf()).param("confirmation", "wrong"))
-                .andExpect(status().isBadRequest());
-        assertThat(jdbc.queryForObject("SELECT api_token_hash FROM devices WHERE id = ?", String.class, device)).isNotNull();
+                .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("SELECT api_token_hash FROM devices WHERE id = ?", String.class, device))
+                .isNotNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM membership_push_route_releases WHERE device_id = ?",
+                Long.class, device)).isZero();
     }
 
     @Test
@@ -235,11 +201,14 @@ class MembershipApiIntegrationTests {
                 .andExpect(status().isCreated()).andReturn();
     }
 
-    private UUID register(String apiToken, String pushToken) throws Exception {
-        mvc.perform(put("/api/devices/me/push-endpoint").header("Authorization", "Bearer " + apiToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + pushToken + "\"}"))
-                .andExpect(status().isOk());
-        return jdbc.queryForObject("SELECT id FROM push_endpoints WHERE token = ? AND active", UUID.class, pushToken);
+    // Seed the established route: this test covers leaving, not the separate binding proof protocol.
+    private UUID register(String apiToken, String pushToken) {
+        UUID device = jdbc.queryForObject("SELECT id FROM devices WHERE api_token_hash = ?", UUID.class,
+                tokens.hash(apiToken));
+        return jdbc.queryForObject("""
+                INSERT INTO push_endpoints(device_id, provider_id, token, active)
+                SELECT ?, id, ?, TRUE FROM push_providers WHERE name = 'PUSHY' RETURNING id
+                """, UUID.class, device, pushToken);
     }
 
     private UUID school() {

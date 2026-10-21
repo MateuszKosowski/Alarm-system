@@ -155,6 +155,34 @@ class PushyClientTest {
     }
 
     @Test
+    void bindingChallengeCarriesOnlyTheBoundControlPayloadWithoutNotificationsOrCredentials() {
+        UUID device=UUID.randomUUID();
+        String nonce="A".repeat(43);
+        client().sendBindingChallenge(TOKEN,EVENT_ID,device,nonce,NOW.minusSeconds(10),NOW.plusSeconds(110));
+        JsonNode body=requestBody.get();
+        assertThat(body.has("notification")).isFalse();
+        assertThat(body.get("time_to_live").asLong()).isEqualTo(110);
+        JsonNode data=body.get("data");
+        assertThat(data.size()).isEqualTo(6);
+        assertThat(data.get("type").asString()).isEqualTo("push_binding_challenge");
+        assertThat(data.get("device_id").asString()).isEqualTo(device.toString());
+        assertThat(data.get("request_id").asString()).isEqualTo(EVENT_ID.toString());
+        assertThat(data.get("nonce").asString()).isEqualTo(nonce);
+        assertThat(data.toString()).doesNotContain(TOKEN,DUMMY_KEY,"http");
+    }
+
+    @Test
+    void invalidOrExpiredBindingProofNeverOpensAConnection() {
+        assertDeliveryFailure(Code.INVALID_PAYLOAD,false,()->client().sendBindingChallenge(TOKEN,EVENT_ID,
+                UUID.randomUUID(),"wrong",NOW,NOW.plusSeconds(120)));
+        assertDeliveryFailure(Code.INVALID_PAYLOAD,false,()->client().sendBindingChallenge(TOKEN,EVENT_ID,
+                UUID.randomUUID(),"A".repeat(43),NOW,NOW.plusSeconds(601)));
+        assertDeliveryFailure(Code.EXPIRED,false,()->client().sendBindingChallenge(TOKEN,EVENT_ID,
+                UUID.randomUUID(),"A".repeat(43),NOW.minusSeconds(120),NOW));
+        assertThat(requests).hasValue(0);
+    }
+
+    @Test
     void missingSecretDisablesSendingBeforeOpeningAnyConnection() {
         properties.setSecretApiKey("  ");
         PushyClient client = client();

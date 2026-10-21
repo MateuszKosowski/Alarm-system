@@ -54,6 +54,8 @@ public class DeviceApiSecurityConfiguration {
                                         "/api/devices/me/notification-receipts"),
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.PUT,
                                         "/api/devices/me/push-endpoint"),
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST,
+                                        "/api/devices/me/push-endpoint/confirm"),
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE,
                                         "/api/devices/me/push-endpoint"),
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST,

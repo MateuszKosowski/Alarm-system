@@ -28,23 +28,23 @@ public class PushEndpointRepository {
 
     public Optional<Endpoint> findByToken(short providerId, String token) {
         return jdbc.query("""
-                SELECT id, device_id, active, released_for_reassignment FROM push_endpoints
+                SELECT id, device_id, active, released_for_reassignment, binding_version FROM push_endpoints
                 WHERE provider_id = ? AND token = ?
                 ORDER BY active DESC, released_for_reassignment ASC, created_at DESC, id DESC LIMIT 1
                 """, (row, index) -> new Endpoint(row.getObject("id", UUID.class),
                 row.getObject("device_id", UUID.class), row.getBoolean("active"),
-                row.getBoolean("released_for_reassignment")), providerId, token)
+                row.getBoolean("released_for_reassignment"), row.getObject("binding_version", UUID.class)), providerId, token)
                 .stream().findFirst();
     }
 
     public Optional<Endpoint> findActive(UUID deviceId) {
         return jdbc.query("""
-                SELECT e.id, e.device_id, e.active, e.released_for_reassignment FROM push_endpoints e
+                SELECT e.id, e.device_id, e.active, e.released_for_reassignment, e.binding_version FROM push_endpoints e
                 JOIN push_providers p ON p.id = e.provider_id
                 WHERE e.device_id = ? AND p.name = 'PUSHY' AND e.active
                 """, (row, index) -> new Endpoint(row.getObject("id", UUID.class),
                 row.getObject("device_id", UUID.class), row.getBoolean("active"),
-                row.getBoolean("released_for_reassignment")), deviceId)
+                row.getBoolean("released_for_reassignment"), row.getObject("binding_version", UUID.class)), deviceId)
                 .stream().findFirst();
     }
 
@@ -56,12 +56,37 @@ public class PushEndpointRepository {
     }
 
     public void setActive(UUID endpointId, boolean active) {
-        jdbc.update("UPDATE push_endpoints SET active = ? WHERE id = ?", active, endpointId);
+        jdbc.update("UPDATE push_endpoints SET active = ?, binding_version = gen_random_uuid() WHERE id = ?", active, endpointId);
     }
 
-    public record Endpoint(UUID id, UUID deviceId, boolean active, boolean releasedForReassignment) {
+    public void release(UUID endpointId) {
+        jdbc.update("""
+                UPDATE push_endpoints SET active=FALSE, released_for_reassignment=TRUE,
+                    binding_version=gen_random_uuid() WHERE id=?
+                """, endpointId);
+    }
+
+    public void cancelPendingBindings(UUID deviceId) {
+        jdbc.update("""
+                UPDATE push_binding_challenges SET status='REJECTED', encrypted_nonce=NULL,
+                    locked_until=NULL,lock_token=NULL,delivery_finished=TRUE WHERE device_id=? AND status='PENDING'
+                """, deviceId);
+    }
+
+    public void releaseDevice(UUID deviceId) {
+        jdbc.update("""
+                UPDATE push_endpoints e SET active=FALSE,released_for_reassignment=TRUE,
+                    binding_version=gen_random_uuid() FROM push_providers p
+                WHERE e.provider_id=p.id AND p.name='PUSHY' AND e.device_id=? AND NOT e.released_for_reassignment
+                """, deviceId);
+    }
+
+    public record Endpoint(UUID id, UUID deviceId, boolean active, boolean releasedForReassignment, UUID bindingVersion) {
+        public Endpoint(UUID id, UUID deviceId, boolean active, boolean releasedForReassignment) {
+            this(id, deviceId, active, releasedForReassignment, null);
+        }
         public Endpoint(UUID id, UUID deviceId, boolean active) {
-            this(id, deviceId, active, false);
+            this(id, deviceId, active, false, null);
         }
     }
 }

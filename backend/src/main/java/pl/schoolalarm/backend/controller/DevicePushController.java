@@ -21,11 +21,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import pl.schoolalarm.backend.dto.PushEndpointRequest;
+import pl.schoolalarm.backend.dto.PushBindingConfirmation;
 import pl.schoolalarm.backend.dto.PushEndpointResponse;
 import pl.schoolalarm.backend.dto.PushTestRequest;
 import pl.schoolalarm.backend.dto.PushTestResponse;
 import pl.schoolalarm.backend.model.DeviceRecord;
 import pl.schoolalarm.backend.service.DevicePushService;
+import pl.schoolalarm.backend.service.PushBindingService;
 import pl.schoolalarm.backend.service.PushApiException;
 
 @RestController
@@ -34,17 +36,25 @@ public class DevicePushController {
     private static final Pattern UUID_FORMAT = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private final DevicePushService devices;
+    private final PushBindingService bindings;
 
-    public DevicePushController(DevicePushService devices) {
+    public DevicePushController(DevicePushService devices, PushBindingService bindings) {
         this.devices = devices;
+        this.bindings = bindings;
     }
 
     @PutMapping(path = "/push-endpoint", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<PushEndpointResponse> register(@AuthenticationPrincipal DeviceRecord device,
             @Valid @RequestBody PushEndpointRequest body) {
-        devices.register(device, body.token());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new PushEndpointResponse("PUSHY", true));
+                .body(bindings.initiate(device, body.token(), body.requestUuid()));
+    }
+
+    @PostMapping(path = "/push-endpoint/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<PushEndpointResponse> confirm(@AuthenticationPrincipal DeviceRecord device,
+            @Valid @RequestBody PushBindingConfirmation body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(bindings.confirm(device, body.requestUuid(), body.nonce()));
     }
 
     @DeleteMapping("/push-endpoint")

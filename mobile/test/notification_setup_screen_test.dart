@@ -326,6 +326,14 @@ void main() {
       expect(controller.settings!.channelBypassesDnd, isFalse);
       expect(_enabled(tester, 'notification-test-button'), isFalse);
 
+      expect(find.textContaining('„Aplikacje” lub „Wyjątki”'), findsOneWidget);
+      await _tap(tester, 'notification-dnd-exceptions-button');
+      expect(service.dndExceptionCalls, 1);
+      expect(service.channelCalls, 1);
+      expect(service.policyCalls, 1);
+      expect(controller.settings!.channelBypassesDnd, isFalse);
+      expect(_enabled(tester, 'notification-test-button'), isFalse);
+
       // Read back Android's actual state instead of assuming the settings tap worked.
       service.settings = _settings();
       await controller.refresh();
@@ -342,6 +350,11 @@ void main() {
         findsNothing,
       );
       expect(_enabled(tester, 'notification-test-button'), isTrue);
+      // The system exception editor stays reachable for changing an existing exception.
+      expect(
+        find.byKey(const Key('notification-dnd-exceptions-button')),
+        findsOneWidget,
+      );
 
       service.settings = _settings(channelBypassesDnd: false);
       await controller.refresh();
@@ -489,6 +502,7 @@ class _FakeNotificationService implements NotificationService {
   int showCalls = 0;
   int permissionCalls = 0;
   int policyCalls = 0;
+  int dndExceptionCalls = 0;
   int channelCalls = 0;
   int soundCalls = 0;
   int cancelCalls = 0;
@@ -526,6 +540,11 @@ class _FakeNotificationService implements NotificationService {
   @override
   Future<void> openPolicySettings() async {
     policyCalls++;
+  }
+
+  @override
+  Future<void> openDndExceptionSettings() async {
+    dndExceptionCalls++;
   }
 
   @override

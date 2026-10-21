@@ -28,7 +28,13 @@ public final class NotificationReceiptJobService extends JobService {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private volatile long generation;
 
-    public static synchronized void enqueue(Context context, String eventId, String source, String stage) {
+    public static void enqueue(Context context, String eventId, String source, String stage) {
+        synchronized (SchoolAlarmRuntime.class) {
+            enqueueLocked(context, eventId, source, stage);
+        }
+    }
+
+    private static void enqueueLocked(Context context, String eventId, String source, String stage) {
         try {
             JSONObject membership = SchoolAlarmRuntime.membership(context);
             if (membership == null) return;
@@ -78,11 +84,13 @@ public final class NotificationReceiptJobService extends JobService {
         }
     }
 
-    public static synchronized void clear(Context context) {
-        SecureSessionStore.remove(context, STORAGE);
-        SecureSessionStore.remove(context, COMPLETED);
-        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler != null) scheduler.cancel(JOB_ID);
+    public static void clear(Context context) {
+        synchronized (SchoolAlarmRuntime.class) {
+            SecureSessionStore.remove(context, STORAGE);
+            SecureSessionStore.remove(context, COMPLETED);
+            JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+            if (scheduler != null) scheduler.cancel(JOB_ID);
+        }
     }
 
     @Override
@@ -92,22 +100,31 @@ public final class NotificationReceiptJobService extends JobService {
             boolean retry = false;
             try {
                 for (int index = 0; index < BuildConfig.NATIVE_RECEIPT_MAX_PENDING && generation == run; index++) {
-                    JSONObject receipt = first(this);
-                    if (receipt == null) break;
-                    JSONObject membership = SchoolAlarmRuntime.membership(this);
-                    long age = System.currentTimeMillis() - receipt.getLong("queuedAt");
-                    if (membership == null || !membership.getString("deviceId").equals(receipt.getString("deviceId"))
-                            || age > BuildConfig.NATIVE_RECEIPT_MAX_AGE_SECONDS * 1000L) {
-                        remove(this, receipt.getString("key"));
-                        continue;
+                    JSONObject receipt;
+                    JSONObject membership;
+                    synchronized (SchoolAlarmRuntime.class) {
+                        receipt = first(this);
+                        if (receipt == null) break;
+                        membership = SchoolAlarmRuntime.membership(this);
+                        long age = System.currentTimeMillis() - receipt.getLong("queuedAt");
+                        if (membership == null || !membership.getString("deviceId").equals(receipt.getString("deviceId"))
+                                || age > BuildConfig.NATIVE_RECEIPT_MAX_AGE_SECONDS * 1000L) {
+                            remove(this, receipt.getString("key"));
+                            continue;
+                        }
                     }
                     int status = send(membership, receipt);
-                    if (status >= 200 && status < 300 || status == 400 || status == 401
-                            || status == 403 || status == 404 || status == 409 || status == 410) {
-                        remove(this, receipt.getString("key"));
-                    } else {
-                        retry = true;
-                        break;
+                    synchronized (SchoolAlarmRuntime.class) {
+                        // Any old HTTP completion must leave a newer membership and its receipts untouched.
+                        if (!SchoolAlarmRuntime.isCurrentMembership(this, membership)) break;
+                        if (status == 401 && SchoolAlarmRuntime.invalidateMembership(this, membership)) break;
+                        if (status >= 200 && status < 300 || status == 400 || status == 401
+                                || status == 403 || status == 404 || status == 409 || status == 410) {
+                            remove(this, receipt.getString("key"));
+                        } else {
+                            retry = true;
+                            break;
+                        }
                     }
                 }
                 retry |= first(this) != null;
@@ -149,12 +166,20 @@ public final class NotificationReceiptJobService extends JobService {
         }
     }
 
-    private static synchronized JSONObject first(Context context) throws JSONException {
-        JSONArray rows = pending(context);
-        return rows.length() == 0 ? null : rows.getJSONObject(0);
+    private static JSONObject first(Context context) throws JSONException {
+        synchronized (SchoolAlarmRuntime.class) {
+            JSONArray rows = pending(context);
+            return rows.length() == 0 ? null : rows.getJSONObject(0);
+        }
     }
 
-    private static synchronized void remove(Context context, String key) throws JSONException {
+    private static void remove(Context context, String key) throws JSONException {
+        synchronized (SchoolAlarmRuntime.class) {
+            removeLocked(context, key);
+        }
+    }
+
+    private static void removeLocked(Context context, String key) throws JSONException {
         JSONArray rows = pending(context);
         JSONArray kept = new JSONArray();
         for (int index = 0; index < rows.length(); index++) {

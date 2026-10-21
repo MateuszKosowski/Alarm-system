@@ -185,6 +185,47 @@ void main() {
     },
   );
 
+  test('Opening DND exceptions refreshes the real configuration', () async {
+    final service = _FakeNotificationService(_settings());
+    final controller = NotificationSetupController(service);
+    addTearDown(controller.dispose);
+    await controller.runTest();
+    expect(controller.testSent, isTrue);
+    final readsBefore = service.statusCalls;
+    service.settings = _settings(channelBypassesDnd: false);
+
+    await controller.openDndExceptionSettings();
+
+    expect(service.dndExceptionCalls, 1);
+    expect(service.statusCalls, readsBefore + 1);
+    expect(controller.configured, isFalse);
+    expect(controller.testSent, isFalse);
+    expect(controller.error, isNull);
+  });
+
+  test(
+    'A DND settings launch failure is reported without confirming readiness',
+    () async {
+      final service =
+          _FakeNotificationService(_settings(channelBypassesDnd: false))
+            ..dndExceptionFailure = const NotificationFailure(
+              'Nie można otworzyć ustawień.',
+            );
+      final controller = NotificationSetupController(service);
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      final readsBefore = service.statusCalls;
+
+      await controller.openDndExceptionSettings();
+
+      expect(service.dndExceptionCalls, 1);
+      expect(service.statusCalls, readsBefore);
+      expect(controller.configured, isFalse);
+      expect(controller.error, 'Nie można otworzyć ustawień.');
+      expect(controller.busy, isFalse);
+    },
+  );
+
   test(
     'A second tap during posting cannot post a duplicate notification',
     () async {
@@ -551,11 +592,13 @@ class _FakeNotificationService implements NotificationService {
   Object? statusFailure;
   NotificationFailure? postFailure;
   Object? vibrationStopFailure;
+  NotificationFailure? dndExceptionFailure;
   int statusCalls = 0;
   int showCalls = 0;
   int permissionCalls = 0;
   int cancelCalls = 0;
   int vibrationStopCalls = 0;
+  int dndExceptionCalls = 0;
 
   @override
   Future<NotificationSettings> getStatus() async {
@@ -590,6 +633,12 @@ class _FakeNotificationService implements NotificationService {
 
   @override
   Future<void> openPolicySettings() async {}
+
+  @override
+  Future<void> openDndExceptionSettings() async {
+    dndExceptionCalls++;
+    if (dndExceptionFailure != null) throw dndExceptionFailure!;
+  }
 
   @override
   Future<void> openChannelSettings() async {}

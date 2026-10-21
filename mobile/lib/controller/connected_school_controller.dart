@@ -24,6 +24,7 @@ class ConnectedSchoolController extends ChangeNotifier {
   bool online = false;
   bool canManageAlarms = false;
   bool pushLinked = false;
+  int accessRevocationCount = 0;
   String? error;
   String? testMessage;
   String? testEventId;
@@ -37,17 +38,24 @@ class ConnectedSchoolController extends ChangeNotifier {
   Duration _clockOffset = Duration.zero;
   bool _disposed = false;
   bool _syncingPush = false;
+  PushStatus? _latestPushStatus;
+  int _pushObservation = 0;
+  DateTime? _pushRetryAt;
   bool _testReceived = false;
+  bool _revoking = false;
   int _sessionGeneration = 0;
   Future<void> _mutationTail = Future.value();
   bool get pendingJoin => _session['pendingJoin'] != null;
   bool get pendingLeave => _session['pendingLeave'] == true;
+  bool get pendingPushRegistration => _session['pushRegistration'] is Map;
   bool get hasSession => _session['apiToken'] is String;
+  bool get revoking => _revoking;
   bool get pendingAlarmCommand => _session.keys.any(
     (key) => key == 'startRequestId' || key.startsWith('cancelRequestId:'),
   );
   bool get canMutate =>
       !_disposed &&
+      !_revoking &&
       !busy &&
       !pendingLeave &&
       (retryAt == null || !DateTime.now().isBefore(retryAt!));
@@ -111,7 +119,7 @@ class ConnectedSchoolController extends ChangeNotifier {
           authenticated &&
           !_disposed &&
           _session['apiToken'] == usedToken) {
-        await _revoke();
+        await _revoke(accessLost: true);
       }
       rethrow;
     }
@@ -173,7 +181,11 @@ class ConnectedSchoolController extends ChangeNotifier {
               )
               .toList();
         }
-        if (hasSession && !pendingLeave) await _nativeMembership();
+        if (hasSession && !pendingLeave) {
+          await _nativeMembership();
+          // Resume native proof routing only after a current SDK snapshot confirms
+          // the receiver is enabled. Restoring a session never opts the user in.
+        }
       }
       initialized = true;
       if (pendingLeave) {
@@ -435,6 +447,20 @@ class ConnectedSchoolController extends ChangeNotifier {
   }
 
   Future<void> syncPush(PushStatus? status) async {
+    _latestPushStatus = status;
+    final observation = ++_pushObservation;
+    if (status?.enabled != true ||
+        status?.registered != true ||
+        status?.deviceToken != _session['pushToken']) {
+      pushLinked = false;
+    }
+    if (!_disposed &&
+        hasSession &&
+        status?.revokedDeviceId == deviceId &&
+        status?.revokedApiBaseUrl == api.origin) {
+      await _revoke(accessLost: true);
+      return;
+    }
     if (_syncingPush ||
         busy ||
         !hasSession ||
@@ -448,23 +474,18 @@ class ConnectedSchoolController extends ChangeNotifier {
     try {
       _mergeNativeAlarms(status);
       if (status.enabled && status.registered && status.deviceToken != null) {
-        if (_session['pushToken'] != status.deviceToken) {
-          await _request(
-            'PUT',
-            '/api/devices/me/push-endpoint',
-            body: {'token': status.deviceToken},
-          );
-          if (generation != _sessionGeneration || pendingLeave) return;
-          _session['pushToken'] = status.deviceToken;
-          await _save();
-        }
-        pushLinked = true;
+        await _syncPushRegistration(status, generation);
       } else if (!status.enabled) {
-        if (_session['pushToken'] != null) {
-          await _request('DELETE', '/api/devices/me/push-endpoint');
-          if (generation != _sessionGeneration || pendingLeave) return;
-          _session.remove('pushToken');
-          await _save();
+        final registration = _pushRegistration;
+        await store.clearPushRegistration(
+          requestId: registration?['requestId'] as String?,
+        );
+        if (generation != _sessionGeneration || pendingLeave) return;
+        if ((_session['pushToken'] != null ||
+                registration != null ||
+                _session['pushDisablePending'] == true) &&
+            !_pushRetryBlocked) {
+          await _disablePushEndpoint(generation);
         }
         pushLinked = false;
       }
@@ -477,10 +498,221 @@ class ConnectedSchoolController extends ChangeNotifier {
     } catch (failure) {
       pushLinked = false;
       error = _message(failure);
+      if (generation == _sessionGeneration && hasSession && !pendingLeave) {
+        _pushRetryAt = DateTime.now().add(_pushRetryDelay(failure));
+        final pending = _pushRegistration;
+        if (pending != null) {
+          pending['retryAt'] = _pushRetryAt!.toUtc().toIso8601String();
+          _session['pushRegistration'] = pending;
+          try {
+            await _save();
+          } catch (_) {
+            // The original pending request is already durable; retain its ID.
+          }
+        }
+      }
     } finally {
       _syncingPush = false;
       _notify();
+      if (!_disposed && observation != _pushObservation) {
+        unawaited(syncPush(_latestPushStatus));
+      }
     }
+  }
+
+  Map<String, dynamic>? get _pushRegistration {
+    final raw = _session['pushRegistration'];
+    if (raw is! Map) return null;
+    final value = Map<String, dynamic>.from(raw);
+    if (value['requestId'] is! String || value['token'] is! String) {
+      throw const FormatException();
+    }
+    return value;
+  }
+
+  bool get _pushRetryBlocked =>
+      _pushRetryAt != null && DateTime.now().isBefore(_pushRetryAt!);
+
+  bool _pushStillCurrent(int generation, String token) =>
+      !_disposed &&
+      generation == _sessionGeneration &&
+      hasSession &&
+      !pendingLeave &&
+      _latestPushStatus?.enabled == true &&
+      _latestPushStatus?.registered == true &&
+      _latestPushStatus?.deviceToken == token;
+
+  bool _registrationStillCurrent(int generation, String token, String id) =>
+      _pushStillCurrent(generation, token) &&
+      _pushRegistration?['requestId'] == id;
+
+  Future<void> _syncPushRegistration(PushStatus status, int generation) async {
+    final token = status.deviceToken!;
+    if (_session['pushDisablePending'] == true) {
+      if (_pushRetryBlocked) return;
+      await _disablePushEndpoint(generation);
+      if (!_pushStillCurrent(generation, token)) return;
+    }
+    var pending = _pushRegistration;
+    if (pending == null &&
+        _session['pushToken'] == token &&
+        _session['pushVerified'] == true) {
+      final completed = _session['pushRegistrationId'];
+      if (completed is String) {
+        // Finish cleanup if the process died after saving ACTIVE but before
+        // clearing the encrypted native proof. A stale ID cannot clear a new one.
+        await store.clearPushRegistration(requestId: completed);
+        if (!_pushStillCurrent(generation, token)) return;
+      }
+      pushLinked = true;
+      return;
+    }
+    pushLinked = false;
+    if (pending != null && pending['token'] != token) {
+      await store.clearPushRegistration(
+        requestId: pending['requestId'] as String,
+      );
+      if (!_pushStillCurrent(generation, token)) return;
+      _session.remove('pushRegistration');
+      pending = null;
+      _pushRetryAt = null;
+    }
+    if (pending == null) {
+      pending = {'requestId': newRequestId(), 'token': token};
+      _session['pushRegistration'] = pending;
+      // Secure storage and native routing must be ready before a fast Pushy delivery.
+      await _save();
+      if (!_pushStillCurrent(generation, token)) return;
+    }
+    final id = pending['requestId'] as String;
+    // A previous storage failure must never allow an unpersisted ID onto the wire.
+    await _save();
+    if (!_registrationStillCurrent(generation, token, id)) return;
+    await store.setPushRegistration({'requestId': id, 'token': token});
+    if (!_registrationStillCurrent(generation, token, id)) return;
+    _notify();
+    final proof = _latestPushStatus?.pushRegistrationProof;
+    final canConfirm = proof?['requestId'] == id;
+    final storedRetry = DateTime.tryParse(pending['retryAt'] as String? ?? '');
+    if (_pushRetryBlocked ||
+        (!canConfirm &&
+            storedRetry != null &&
+            DateTime.now().isBefore(storedRetry))) {
+      return;
+    }
+    // A proof is useful even when the initial HTTP acknowledgement was lost.
+    final Map<String, dynamic> response;
+    try {
+      response = await _request(
+        canConfirm ? 'POST' : 'PUT',
+        canConfirm
+            ? '/api/devices/me/push-endpoint/confirm'
+            : '/api/devices/me/push-endpoint',
+        body: canConfirm
+            ? {'requestId': id, 'nonce': proof!['nonce']}
+            : {'requestId': id, 'token': token},
+      );
+    } on ApiFailure catch (failure) {
+      if (((failure.status == 410 &&
+                  failure.code == 'PUSH_REGISTRATION_EXPIRED') ||
+              (failure.status == 409 &&
+                  failure.code == 'PUSH_REGISTRATION_CONFLICT')) &&
+          _registrationStillCurrent(generation, token, id)) {
+        _session.remove('pushRegistration');
+        _session.remove('pushToken');
+        _session.remove('pushVerified');
+        _session.remove('pushRegistrationId');
+        _pushRetryAt = null;
+        await _save();
+        await store.clearPushRegistration(requestId: id);
+        error = 'Nie potwierdzono odbioru na czas. Automatycznie ponowimy połączenie powiadomień.';
+        return;
+      }
+      rethrow;
+    }
+    if (!_registrationStillCurrent(generation, token, id)) return;
+    if (response['requestId'] == null) {
+      throw const ApiFailure(
+        'Serwer wymaga aktualizacji obsługi powiadomień. Spróbuj ponownie po aktualizacji serwera.',
+      );
+    }
+    if (response['provider'] != 'PUSHY' || response['requestId'] != id) {
+      throw const FormatException();
+    }
+    if (response['status'] == 'ACTIVE' && response['active'] == true) {
+      final before = Map<String, dynamic>.from(_session);
+      _session['pushToken'] = token;
+      _session['pushVerified'] = true;
+      _session['pushRegistrationId'] = id;
+      _session.remove('pushRegistration');
+      try {
+        await _save();
+      } catch (_) {
+        if (generation == _sessionGeneration && hasSession && !pendingLeave) {
+          _session = before;
+        }
+        rethrow;
+      }
+      if (!_pushStillCurrent(generation, token)) return;
+      await store.clearPushRegistration(requestId: id);
+      if (!_pushStillCurrent(generation, token)) return;
+      _pushRetryAt = null;
+      pushLinked = true;
+      error = null;
+    } else if (response['status'] == 'PENDING' && response['active'] == false) {
+      final retry = response['retryAfterSeconds'];
+      final expires = response['expiresAt'];
+      if (retry is! int ||
+          retry < 0 ||
+          expires is! String ||
+          DateTime.tryParse(expires) == null) {
+        throw const FormatException();
+      }
+      pending['retryAt'] = DateTime.now()
+          .add(Duration(seconds: retry))
+          .toUtc()
+          .toIso8601String();
+      pending['expiresAt'] = expires;
+      _session['pushRegistration'] = pending;
+      await _save();
+      error = null;
+    } else {
+      throw const FormatException();
+    }
+  }
+
+  Future<void> _disablePushEndpoint(int generation) async {
+    _session['pushDisablePending'] = true;
+    await _save();
+    if (_disposed || generation != _sessionGeneration || pendingLeave) return;
+    await _request('DELETE', '/api/devices/me/push-endpoint');
+    if (_disposed || generation != _sessionGeneration || pendingLeave) return;
+    final before = Map<String, dynamic>.from(_session);
+    _session.remove('pushToken');
+    _session.remove('pushVerified');
+    _session.remove('pushRegistrationId');
+    _session.remove('pushRegistration');
+    _session.remove('pushDisablePending');
+    try {
+      await _save();
+    } catch (_) {
+      if (generation == _sessionGeneration && hasSession && !pendingLeave) {
+        _session = before;
+      }
+      rethrow;
+    }
+    _pushRetryAt = null;
+  }
+
+  static Duration _pushRetryDelay(Object failure) {
+    if (failure is ApiFailure && failure.retryAfter != null) {
+      return failure.retryAfter!;
+    }
+    const configured = int.fromEnvironment(
+      'API_PUSH_RETRY_SECONDS',
+      defaultValue: 15,
+    );
+    return Duration(seconds: configured.clamp(2, 300));
   }
 
   Future<void> sendSelfTest() async {
@@ -678,20 +910,41 @@ class ConnectedSchoolController extends ChangeNotifier {
     await _revoke();
   }
 
-  Future<void> _revoke() async {
+  Future<void> _revoke({bool accessLost = false}) async {
+    _revoking = true;
     ++_sessionGeneration;
-    await store.clearMembership();
-    await store.clear();
+    // Remove authority before asynchronous storage calls or another HTTP response.
     _session = {};
+    initialized = true;
     membership = null;
     invitation = null;
     alarms = [];
     canManageAlarms = false;
     pushLinked = false;
+    _pushRetryAt = null;
     testEventId = null;
     _testReceived = false;
     testMessage = null;
     commandMessage = null;
+    online = false;
+    lastSyncedAt = null;
+    retryAt = null;
+    _clockOffset = Duration.zero;
+    if (accessLost) {
+      accessRevocationCount++;
+      error = 'Dostęp tego telefonu do szkoły został zakończony. Zeskanuj nowy kod, aby dołączyć ponownie.';
+    }
+    _notify();
+    try {
+      try {
+        await store.clearMembership();
+      } finally {
+        await store.clear();
+      }
+    } finally {
+      _revoking = false;
+      _notify();
+    }
   }
 
   static SchoolRole _role(Object? value) => switch (value) {

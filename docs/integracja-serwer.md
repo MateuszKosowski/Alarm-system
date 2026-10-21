@@ -108,7 +108,8 @@ Serwer rozstrzyga szkołę i rolę według tokenu; klient nie podaje odbiorców.
 | `POST /api/devices/join` | Join z kodem, platformą i ewentualnymi danymi nauczyciela; opcjonalna odzyskiwalna próba opisana niżej. |
 | `GET /api/devices/me` | Aktualne przypisanie instalacji. |
 | `DELETE /api/devices/me` | Trwałe opuszczenie szkoły i unieważnienie Bearera. |
-| `PUT /api/devices/me/push-endpoint` | Zapis tokenu Pushy dla uwierzytelnionej instalacji. |
+| `PUT /api/devices/me/push-endpoint` | Rozpoczęcie lub wznowienie weryfikacji `{token,requestId}`. |
+| `POST /api/devices/me/push-endpoint/confirm` | Automatyczne potwierdzenie `{requestId,nonce}` odebrane przez Pushy. |
 | `DELETE /api/devices/me/push-endpoint` | Wyłączenie samej trasy, bez opuszczenia szkoły. |
 | `POST /api/devices/me/push-tests` | Próba wyłącznie na własny telefon. |
 | `GET /api/devices/me/push-tests/{eventId}` | Wynik własnej wysyłki testowej. |
@@ -151,14 +152,13 @@ wznowieniu; niepotwierdzone ponowienie wymaga świadomej akcji nauczyciela.
 ## Reinstalacja i odzyskanie trasy Pushy
 
 Token Pushy jest adresem doręczenia, nie dowodem własności telefonu.
-Nowa instalacja nie przejmuje automatycznie znanego tokenu poprzedniej instalacji.
-
-Jeśli wystąpi `409 PUSH_ENDPOINT_CONFLICT`, właściciel systemu otwiera w panelu
-**Odzyskiwanie instalacji** (`/admin/device-recovery`), wskazuje stare `deviceId`,
-weryfikuje sytuację i świadomie zwalnia trasę. Operacja wymaga sesji z MFA, CSRF
-i potwierdzenia; unieważnia starą instalację oraz zapisuje administratora w audycie.
-Potem nowa instalacja może ponowić przypisanie. Powstaje nowy rekord endpointu;
-historyczny właściciel i stare zadania nie są przepisywane.
+Nowa instalacja automatycznie potwierdza odbiór krótkiej, cichej wiadomości Pushy.
+Sekret nie jest zwracany w odpowiedzi HTTP. Potwierdzenie wymaga Bearera nowej
+instalacji i zgodności z próbą zapisaną na telefonie przed jej rozpoczęciem.
+Do tego czasu stare przypisanie działa bez zmian. Po poprawnym dowodzie backend
+unieważnia starą instalację i zakłada nowy endpoint; historia nie jest przepisywana.
+Ręczne odzyskiwanie w panelu zostało usunięte. Szczegóły i parametry `.env` opisuje
+[automatyczna rejestracja Pushy](automatyczna-rejestracja-pushy.md).
 
 W tej wersji nauczyciele nadal rejestrują się na zaufanie w obecności administratora.
 Rola `TEACHER` daje możliwość szkolnego testu. Osobne zatwierdzanie uprawnień

@@ -57,11 +57,11 @@ public class SchoolAlarmService {
 
     @Transactional
     public SchoolAlarmCommandResponse startTest(DeviceRecord device, UUID requestId) {
+        alarms.lockSchool(device.schoolId());
         alarms.lockTeacher(device);
         ExistingCommand previous = alarms.command(device.id(), requestId).orElse(null);
         if (previous != null) return repeated(previous, "START", null);
         configured();
-        alarms.lockSchool(device.schoolId());
         Instant now = alarms.now();
         if (alarms.hasActiveTest(device.schoolId(), now)) {
             throw new PushApiException(409, "ALARM_ALREADY_ACTIVE", "W tej szkole trwa już alarm testowy.");
@@ -80,10 +80,10 @@ public class SchoolAlarmService {
 
     @Transactional
     public SchoolAlarmCommandResponse cancel(DeviceRecord device, UUID alarmId, UUID requestId) {
+        alarms.lockSchool(device.schoolId());
         alarms.lockTeacher(device);
         ExistingCommand previous = alarms.command(device.id(), requestId).orElse(null);
         if (previous != null) return repeated(previous, "CANCEL", alarmId);
-        alarms.lockSchool(device.schoolId());
         Instant now = alarms.now();
         var alarm = alarms.lockAlarm(device.schoolId(), alarmId, now).orElseThrow(() ->
                 new PushApiException(404, "ALARM_NOT_FOUND", "Nie znaleziono tego alarmu w Twojej szkole."));
@@ -110,6 +110,7 @@ public class SchoolAlarmService {
 
     @Transactional
     public void receipt(DeviceRecord device, SchoolAlarmReceiptRequest body) {
+        alarms.lockMember(device.id());
         if (!alarms.canAcknowledge(device, body.eventUuid(), body.source())) {
             throw new PushApiException(404, "ALARM_EVENT_NOT_FOUND", "Nie znaleziono tego zdarzenia dla urządzenia.");
         }

@@ -10,8 +10,8 @@ potwierdzenia po 5 sekundach. Dostępna jest automatyczna ocena ustawień powiad
 z dźwiękiem oraz wibracją, a także test odbioru Pushy przez internet.
 Wszystkie zgody, sygnalizacja i praca w tle są dostępne we wspólnym widoku
 **Powiadomienia i uprawnienia**, otwieranym przyciskiem **Otwórz ustawienia**.
-Instrukcja od założenia konta do pierwszej wysyłki:
-[test Pushy na Androidzie](docs/pushy-test-android.md).
+Instrukcja konfiguracji i testu z aplikacji:
+[test powiadomień na Androidzie](docs/pushy-test-android.md).
 Aplikacja jest połączona z API. Ekran nauczyciela pozwala wysłać i odwołać szkolny
 alarm testowy; uczeń widzi jego stan. Właściwe kategorie zagrożeń, widgety i iOS
 pozostają kolejnymi etapami. [Integracja z serwerem i pierwsza próba](docs/integracja-serwer.md).
@@ -26,10 +26,19 @@ i odczyt stanu wysyłki. Konfigurację sekretu i test w Postmanie opisuje
 Kolejkę budzą zdarzenia po commicie oraz jednorazowe timery. Pusta kolejka nie jest
 cyklicznie odpytywana; restart i błędy uruchamiają odzyskiwanie, a healthcheck nadzoruje worker.
 
+Nowe przypisanie Pushy wymaga automatycznego potwierdzenia odbioru cichej wiadomości
+technicznej. Po reinstalacji aplikacja samodzielnie zastępuje starą instalację dopiero
+po poprawnym dowodzie; historia pozostaje zachowana. Ręczne odzyskiwanie w panelu
+zostało usunięte. [Przepływ, błędy i konfiguracja](docs/automatyczna-rejestracja-pushy.md).
+
 Docelowy przebieg od utworzenia szkoły, przez QR i rejestrację telefonu,
 po alarm nauczyciela i jego odbiór opisuje
 [szczegółowy model produkcyjny](docs/docelowy-przeplyw-systemu.md).
 Dokument rozróżnia działające elementy od planowanych rozszerzeń.
+
+Pełne wyczyszczenie testowej bazy Render, wraz z tabelami i historią Flyway,
+opisuje [instrukcja resetu bazy](docs/reset-bazy-render.md). Reset nie scala plików
+migracji; zmianę ich historii trzeba skoordynować z zatrzymaniem i wdrożeniem backendu.
 
 Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
 [plan Androida](docs/plan-android.md).
@@ -102,12 +111,31 @@ Zeskanuj QR i wpisz sześciocyfrowy kod. Dostęp do panelu zostanie przyznany do
 po potwierdzeniu konfiguracji. Kolejne logowania wymagają hasła i aktualnego kodu;
 wylogowanie kończy sesję.
 
-W panelu możesz utworzyć szkołę, wygenerować kod dołączenia oraz przeglądać wszystkie 13 tabel, w tym historię
-migracji i konfigurację MFA. Listy mają paginację. Tokeny dostępu instalacji, tokeny
+W panelu możesz utworzyć szkołę, wygenerować kod dołączenia oraz przeglądać dane systemu, w tym historię
+migracji i konfigurację MFA. Listy mają paginację. Tokeny dostępu urządzeń, tokeny
 push, klucz Authenticatora i tokeny blokad kolejki są ukryte w podglądzie.
-Pozostałe rekordy są dostępne do odczytu; panel nie uruchamia alarmów ani nie wysyła
-powiadomień. Jest przeznaczony dla właściciela całego systemu, a nie administratorów
-poszczególnych szkół.
+Lista szkół i lista Devices umożliwiają usuwanie. Najpierw zobaczysz zakres operacji;
+szkoła wymaga przepisania jej nazwy, a urządzenie — identyfikatora. Usunięcie szkoły
+kasuje jej osoby, urządzenia, zaproszenia, historię alarmów i dane wysyłek w jednej
+transakcji. Usunięcie pojedynczego urządzenia zachowuje historię alarmów szkoły.
+Operacje nie kasują słowników, konfiguracji panelu ani danych pozostałych szkół.
+
+Pojedynczy kod QR można usunąć z listy zaproszeń lub jego szczegółów po wpisaniu
+`USUŃ` na ekranie potwierdzenia. Usunięcie blokuje nowe dołączenia również z zapisanej
+lub wydrukowanej kopii QR. Zachowuje istniejące członkostwa, urządzenia, tokeny dostępu
+i historię alarmów. Dołączenie zakończone przed usunięciem pozostaje ważne.
+
+Po wykryciu utraty dostępu mobilka czyści sesję i alarmy, zamyka otwarte widoki oraz
+wraca do dołączania przez QR. W otwartej aplikacji dostęp jest sprawdzany okresowo
+i po powrocie z tła. Telefon offline albo zamknięta aplikacja wykryją zmianę przy
+kolejnym połączeniu. Powiadomienia już przekazane dostawcy przed usunięciem mogą
+być jeszcze w drodze; usunięcie nie jest ich wycofaniem z infrastruktury push.
+
+Panel częściowo odświeża tabele i liczniki po powrocie do karty, przyciskiem oraz
+okresowo podczas jej wyświetlania. Nie nadpisuje wpisanych formularzy, zaznaczenia
+ani podglądu potwierdzenia usuwania. Częstotliwość ustawia `APP_ADMIN_REFRESH_SECONDS`.
+Panel jest przeznaczony dla właściciela całego systemu, a nie administratorów
+poszczególnych szkół; nie uruchamia alarmów ani nie wysyła powiadomień.
 
 `ADMIN_MFA_ENCRYPTION_KEY` to stały klucz szyfrowania sekretów Authenticatora:
 32 losowe bajty zapisane jako Base64. Zachowaj jego bezpieczną kopię razem z kopią
@@ -123,13 +151,13 @@ QR możesz wyświetlić oraz pobrać jako SVG.
 
 Przy dołączeniu z kodem nauczyciela API wymaga `firstName` i `lastName`.
 Powstaje profil w `persons` powiązany z instalacją przez `devices.person_id`; imię i nazwisko
-są widoczne w podglądzie instalacji. Uczeń dołącza bez danych osobowych.
+są widoczne w podglądzie Devices. Uczeń dołącza bez danych osobowych.
 
 Zaproszenie z rolą nauczyciela nada tę rolę przy dołączeniu przez API mobilne.
 Administrator przekazuje taki kod osobom, którym chce nadać uprawnienia nauczyciela.
 Zaproszenia są wielokrotnego użytku do upływu ważności. Wygaśnięcie kodu nie odbiera
-dostępu wcześniej dołączonym instalacjom. Aplikacja skanująca QR pozostaje do przygotowania;
-API można już sprawdzić ręcznie według [instrukcji](docs/api-urzadzen.md).
+dostępu wcześniej dołączonym urządzeniom. Aplikacja mobilna skanuje QR i dołącza do szkoły;
+API można też sprawdzić ręcznie według [instrukcji](docs/api-urzadzen.md).
 
 Domyślną ważność nowych kodów ustaw w `.env`:
 
@@ -271,6 +299,7 @@ Przy braku nowych zmiennych aplikacja zachowuje dotychczasowe wartości domyśln
 | Zmienne | Znaczenie |
 |---|---|
 | `ADMIN_DISPLAY_ZONE` | Strefa czasowa dat w panelu, domyślnie `Europe/Warsaw`. |
+| `APP_ADMIN_REFRESH_SECONDS` | Odświeżanie danych widocznego panelu: domyślnie `15`, zakres `5–300` sekund; `0` wyłącza okresowe odświeżanie. |
 | `ADMIN_SESSION_TIMEOUT` | Czas bezczynności sesji administratora, domyślnie `20m`. |
 | `ADMIN_MFA_ISSUER` | Nazwa konta wystawcy w nowych kodach QR Authenticatora, domyślnie `AlarmSystem`. |
 | `ADMIN_MFA_ENROLLMENT_TTL`, `ADMIN_MFA_VERIFICATION_TTL` | Ważność konfiguracji MFA (`10m`) i maksymalny czas od potwierdzenia MFA (`12h`). |
@@ -278,6 +307,8 @@ Przy braku nowych zmiennych aplikacja zachowuje dotychczasowe wartości domyśln
 | `DEVICE_JOIN_ATTEMPT_WINDOW`, `DEVICE_JOIN_MAX_ATTEMPTS` | Token Bucket dołączania na IP: pojemność `60`, pełne uzupełnienie w `1m`, czyli jeden token co sekundę. |
 | `ADMIN_ATTEMPT_MAX_BUCKETS`, `DEVICE_JOIN_ATTEMPT_MAX_BUCKETS` | Maksymalna liczba śledzonych kluczy limitera, domyślnie `4096`. |
 | `BACKEND_MEMORY_LIMIT`, `BACKEND_JAVA_TOOL_OPTIONS` | Limit pamięci kontenera i opcje JVM. |
+| `PUSH_BINDING_TTL`, `PUSH_BINDING_RETRY_DELAY`, `PUSH_BINDING_MAX_ATTEMPTS` | Ważność dowodu odbioru (`2m`), odstęp ponowień (`5s`) i limit wysyłek (`3`). |
+| `PUSH_BINDING_TOKEN_CAPACITY`, `PUSH_BINDING_TOKEN_REFILL` | Trwały Token Bucket dla adresu Pushy: pojemność `3`, jeden token wraca co `1m`. |
 
 Każda próba zużywa jeden token, a nowe wiadro zaczyna pełne. Tokeny wracają pojedynczo,
 do ustalonej pojemności; pula nie resetuje się cyklicznie do pełna. Czas uzupełniania
@@ -290,8 +321,10 @@ Logowanie sprawdza wszystkie swoje wiadra atomowo; odmowa jednego nie zużywa to
 wszystkich ograniczeń. Aktywne wiadra nie są usuwane przy zapełnieniu rejestru;
 miejsce zwalniają dopiero po pełnym uzupełnieniu tokenów.
 
-Stan wiader jest przechowywany w pamięci każdej instancji backendu i znika po jej restarcie.
-Wiele instancji wymaga wspólnego limitera, jeżeli limit ma obowiązywać dla całego wdrożenia.
+Stan opisanych wyżej limiterów żądań jest przechowywany w pamięci każdej instancji backendu
+i znika po jej restarcie. Wiele instancji wymaga wspólnego limitera, jeżeli limit ma obowiązywać
+dla całego wdrożenia. Osobne wiadro prób weryfikacji tokena Pushy jest zapisywane w bazie
+i zachowuje stan po restarcie; opisuje je [instrukcja rejestracji Pushy](docs/automatyczna-rejestracja-pushy.md).
 Po zmianie ustawień uruchom `docker compose up -d --wait backend`.
 Parametry protokołów i kryptografii, identyfikatory ról oraz katalog tabel pozostają stałymi kodu.
 

@@ -7,6 +7,7 @@ abstract interface class NotificationService {
   Future<NotificationSettings> getStatus();
   Future<void> requestPermission();
   Future<void> openPolicySettings();
+  Future<void> openDndExceptionSettings();
   Future<void> openChannelSettings();
   Future<void> openSoundSettings();
   Future<NotificationSettings> showTest();
@@ -77,6 +78,10 @@ class AndroidNotificationService implements NotificationService {
   @override
   Future<void> openPolicySettings() async =>
       _invoke<void>('openPolicySettings');
+
+  @override
+  Future<void> openDndExceptionSettings() async =>
+      _invoke<void>('openDndExceptionSettings');
 
   @override
   Future<void> openChannelSettings() async =>

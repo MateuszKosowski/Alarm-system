@@ -110,6 +110,8 @@ class NotificationSetupController extends ChangeNotifier {
       _changeSettings(_service.requestPermission);
   Future<void> openPolicySettings() =>
       _changeSettings(_service.openPolicySettings);
+  Future<void> openDndExceptionSettings() =>
+      _changeSettings(_service.openDndExceptionSettings);
   Future<void> openChannelSettings() =>
       _changeSettings(_service.openChannelSettings);
   Future<void> openSoundSettings() =>

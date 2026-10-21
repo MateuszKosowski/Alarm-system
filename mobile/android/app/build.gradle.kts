@@ -13,6 +13,7 @@ val publicSettingNames = setOf(
     "PUSH_TEST_CLOCK_SKEW_SECONDS",
     "PUSH_TEST_MAX_MESSAGE_LENGTH",
     "PUSH_TEST_HISTORY_LIMIT",
+    "PUSH_BINDING_MAX_TTL_SECONDS",
     "SCHOOL_ALARM_MAX_TTL_SECONDS",
     "NATIVE_API_CONNECT_TIMEOUT_SECONDS",
     "NATIVE_API_READ_TIMEOUT_SECONDS",
@@ -84,6 +85,8 @@ android {
             publicIntSetting("PUSH_TEST_MAX_MESSAGE_LENGTH", 240, 1..1000).toString())
         buildConfigField("int", "PUSH_TEST_HISTORY_LIMIT",
             publicIntSetting("PUSH_TEST_HISTORY_LIMIT", 128, 8..4096).toString())
+        buildConfigField("int", "PUSH_BINDING_MAX_TTL_SECONDS",
+            publicIntSetting("PUSH_BINDING_MAX_TTL_SECONDS", 600, 30..600).toString())
         buildConfigField("int", "SCHOOL_ALARM_MAX_TTL_SECONDS",
             publicIntSetting("SCHOOL_ALARM_MAX_TTL_SECONDS", 86400, 60..86400).toString())
         buildConfigField("int", "NATIVE_API_CONNECT_TIMEOUT_SECONDS",

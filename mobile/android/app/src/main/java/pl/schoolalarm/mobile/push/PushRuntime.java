@@ -80,7 +80,10 @@ public final class PushRuntime {
             return getStatus(context);
         } catch (Exception ignored) {
             if (!previouslyEnabled) {
-                disable(context);
+                synchronized (SchoolAlarmRuntime.class) {
+                    SchoolAlarmRuntime.clearPushRegistration(context, null);
+                    disable(context);
+                }
             }
             throw new SetupException("registration_failed",
                     "Nie udało się połączyć z usługą powiadomień. Sprawdź internet i spróbuj ponownie.");
@@ -89,8 +92,16 @@ public final class PushRuntime {
 
     /** Keeps SDK credentials private so a later explicit reconnect can reuse the installation. */
     public static Map<String, Object> disconnect(Context context) {
-        disable(context);
+        synchronized (SchoolAlarmRuntime.class) {
+            SchoolAlarmRuntime.clearPushRegistration(context, null);
+            disable(context);
+        }
         return getStatus(context);
+    }
+
+    /** Called only while the rejected membership is still protected by its generation lock. */
+    static void disableForRevocation(Context context) {
+        disable(context);
     }
 
     private static synchronized void disable(Context context) {
@@ -122,7 +133,12 @@ public final class PushRuntime {
         status.put("lastNotificationPostedAtMillis", nullableTimestamp(preferences, LAST_POSTED_AT));
         status.put("lastDeliveryResult", preferences.getString(LAST_RESULT, null));
         status.put("lastReceivedEventId", preferences.getString(LAST_EVENT_ID, null));
-        status.put("schoolAlarmStatus", SchoolAlarmRuntime.stateJson(context));
+        synchronized (SchoolAlarmRuntime.class) {
+            status.put("schoolAlarmStatus", SchoolAlarmRuntime.stateJson(context));
+            status.put("revokedDeviceId", SchoolAlarmRuntime.revokedDeviceId(context));
+            status.put("revokedApiBaseUrl", SchoolAlarmRuntime.revokedApiBaseUrl(context));
+            status.put("pushRegistrationProof", SchoolAlarmRuntime.pushRegistrationProof(context));
+        }
         return status;
     }
 
@@ -130,7 +146,7 @@ public final class PushRuntime {
         return preferences(context).getBoolean(ENABLED, false);
     }
 
-    private static String deviceToken(Context context) {
+    static String deviceToken(Context context) {
         PushyDeviceCredentials credentials = Pushy.getDeviceCredentials(context);
         return credentials == null || credentials.token == null || credentials.token.trim().isEmpty()
                 ? null : credentials.token;

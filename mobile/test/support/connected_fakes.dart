@@ -104,6 +104,22 @@ class FakeSchoolApi implements SchoolApi {
       'eventId': testEventId,
       'status': 'PENDING',
     },
+    '/api/devices/me/push-endpoint' when call.method == 'PUT' => {
+      'provider': 'PUSHY',
+      'active': true,
+      'status': 'ACTIVE',
+      'requestId': call.body!['requestId'],
+      'expiresAt': null,
+      'retryAfterSeconds': 0,
+    },
+    '/api/devices/me/push-endpoint/confirm' => {
+      'provider': 'PUSHY',
+      'active': true,
+      'status': 'ACTIVE',
+      'requestId': call.body!['requestId'],
+      'expiresAt': null,
+      'retryAfterSeconds': 0,
+    },
     _ => {},
   };
   @override
@@ -122,6 +138,8 @@ class FakeSessionStore implements SessionStore {
     : saved = value == null ? null : cloneJson(value);
   Map<String, dynamic>? saved;
   Map<String, dynamic>? nativeMembership;
+  Map<String, dynamic>? nativePushRegistration;
+  final clearedPushRegistrations = <String?>[];
   final applied = <Map<String, dynamic>>[];
   int writes = 0;
   int clears = 0;
@@ -150,6 +168,21 @@ class FakeSessionStore implements SessionStore {
   @override
   Future<void> clearMembership() async {
     nativeMembership = null;
+    nativePushRegistration = null;
+  }
+
+  @override
+  Future<void> setPushRegistration(Map<String, dynamic> value) async {
+    nativePushRegistration = cloneJson(value);
+  }
+
+  @override
+  Future<void> clearPushRegistration({String? requestId}) async {
+    clearedPushRegistrations.add(requestId);
+    if (requestId == null ||
+        nativePushRegistration?['requestId'] == requestId) {
+      nativePushRegistration = null;
+    }
   }
 
   @override

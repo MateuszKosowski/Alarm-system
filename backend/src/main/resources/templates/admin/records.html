@@ -1,18 +1,29 @@
 <!DOCTYPE html>
 <html lang="pl" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/fragments :: head(${table.label})}"></head>
-<body>
+<body th:attr="data-refresh-seconds=${adminRefreshSeconds}">
 <a class="skip-link" href="#main-content">Przejdź do treści</a>
 <div class="app-layout">
     <aside th:replace="~{admin/fragments :: sidebar}"></aside>
     <div class="main-area">
         <header th:replace="~{admin/fragments :: topbar}"></header>
-        <main class="page" id="main-content">
-            <div class="page-heading"><div><p class="eyebrow">Dane systemu</p><h1 th:text="${table.label}">Rekordy</h1><p class="page-description" th:text="${table.description}">Dane zapisane w systemie.</p></div><span class="count-badge"><span th:text="${totalRows}">0</span> rekordów</span></div>
-            <section class="card records-card" aria-labelledby="records-heading">
+        <main class="page" id="main-content" data-admin-refresh>
+            <div class="page-heading"><div><p class="eyebrow">Dane systemu</p><h1 th:text="${table.label}">Rekordy</h1><p class="page-description" th:text="${table.description}">Dane zapisane w systemie.</p></div><span class="count-badge" data-refresh-region="total-rows"><span th:text="${totalRows}">0</span> rekordów</span></div>
+            <div class="notice notice-success" role="status" th:if="${success}" th:text="${success}"></div>
+            <div class="notice notice-error" role="alert" th:if="${error}" th:text="${error}"></div>
+            <section class="card records-card" aria-labelledby="records-heading" data-refresh-region="records">
                 <div class="card-heading"><h2 id="records-heading">Wszystkie rekordy</h2><span class="muted">Podgląd danych</span></div>
                 <div class="table-scroll" th:if="${!#lists.isEmpty(rows)}" tabindex="0" role="region" th:attr="aria-label=${table.label}">
-                    <table><thead><tr><th scope="col" th:each="column : ${columns}" th:text="${column.label}">Kolumna</th></tr></thead><tbody><tr th:each="row : ${rows}"><td th:each="column : ${columns}" th:classappend="${column.sensitive} ? 'cell-mono cell-sensitive' : ''"><span th:if="${row[column.name] != null}" th:text="${row[column.name]}">Wartość</span><span th:if="${row[column.name] == null}" class="null-value" aria-label="Brak wartości">—</span></td></tr></tbody></table>
+                    <table>
+                        <thead><tr><th scope="col" th:each="column : ${columns}" th:text="${column.label}">Kolumna</th><th scope="col" th:if="${table.slug == 'devices' or table.slug == 'school_join_codes'}">Działania</th></tr></thead>
+                        <tbody>
+                            <tr th:each="row : ${rows}">
+                                <td th:each="column : ${columns}" th:classappend="${column.sensitive} ? 'cell-mono cell-sensitive' : ''"><span th:if="${row[column.name] != null}" th:text="${row[column.name]}">Wartość</span><span th:if="${row[column.name] == null}" class="null-value" aria-label="Brak wartości">—</span></td>
+                                <td th:if="${table.slug == 'devices'}"><a class="inline-link link-danger" th:href="@{/admin/devices/{id}/delete(id=${row['id']})}" th:attr="aria-label=${'Usuń device: ' + row['id']}">Usuń device</a></td>
+                                <td th:if="${table.slug == 'school_join_codes'}"><a class="inline-link link-danger" th:href="@{/admin/join-codes/{id}/delete(id=${row['id']})}" th:attr="aria-label=${'Usuń kod QR: ' + row['id']}">Usuń kod QR</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
                 <div class="empty-state" th:if="${#lists.isEmpty(rows)}"><span class="empty-mark" aria-hidden="true">○</span><h3>Brak rekordów</h3><p>W tej tabeli nie ma jeszcze zapisanych danych.</p></div>
                 <footer th:replace="~{admin/fragments :: pagination('/admin/records/' + ${table.slug})}"></footer>

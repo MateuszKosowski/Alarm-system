@@ -33,11 +33,11 @@ public final class SessionBridge implements MethodChannel.MethodCallHandler {
             try {
                 Object value = null;
                 switch (call.method) {
-                    case "loadSession": value = SecureSessionStore.read(context, "session"); break;
+                    case "loadSession": value = SchoolAlarmRuntime.loadSession(context); break;
                     case "saveSession":
                         Object raw = call.argument("value");
                         if (!(raw instanceof String)) throw new IllegalArgumentException("Invalid session");
-                        SecureSessionStore.write(context, "session", (String) raw);
+                        SchoolAlarmRuntime.saveSession(context, (String) raw);
                         break;
                     case "clearSession": SecureSessionStore.remove(context, "session"); break;
                     case "setMembership":
@@ -45,6 +45,15 @@ public final class SessionBridge implements MethodChannel.MethodCallHandler {
                         SchoolAlarmRuntime.setMembership(context, (Map<?, ?>) call.arguments);
                         break;
                     case "clearMembership": SchoolAlarmRuntime.clearMembership(context); break;
+                    case "setPushRegistration":
+                        if (!(call.arguments instanceof Map)) throw new IllegalArgumentException("Invalid push registration");
+                        SchoolAlarmRuntime.setPushRegistration(context, (Map<?, ?>) call.arguments);
+                        break;
+                    case "clearPushRegistration":
+                        Object expected = call.argument("requestId");
+                        if (expected != null && !(expected instanceof String)) throw new IllegalArgumentException("Invalid push registration");
+                        SchoolAlarmRuntime.clearPushRegistration(context, (String) expected);
+                        break;
                     case "applyAlarmState":
                         Object alarm = call.argument("alarm");
                         if (!(alarm instanceof Map)) throw new IllegalArgumentException("Invalid alarm");

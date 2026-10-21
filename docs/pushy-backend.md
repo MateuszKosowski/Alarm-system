@@ -1,6 +1,8 @@
 # Pushy: wysyłka testu z backendu
 
-**Aktualizacja 20.10.2026:** worker obsługuje również szkolny alarm testowy
+**Aktualizacja 21.10.2026:** nowe przypisanie tokenu wymaga automatycznej weryfikacji
+odbioru na telefonie. [Kontrakt i reinstalacja](automatyczna-rejestracja-pushy.md).
+Worker obsługuje również szkolny alarm testowy
 `alarm_start` i jego `alarm_cancel`, z ograniczoną współbieżnością i odrębnymi
 potwierdzeniami odbioru. Poniższa instrukcja dotyczy próby na własny telefon.
 Szkolne API, migracje V12/V13 i uruchomienie mobilki opisuje
@@ -12,8 +14,9 @@ format `alarm_test`, który działa już przy wysyłaniu z panelu Pushy.
 
 Nie potrzebujesz VPS: lokalny backend łączy się z Pushy przez wychodzące HTTPS.
 Telefon nie musi łączyć się z Twoim `localhost`, żeby odebrać wiadomość od Pushy.
-Poniższy test API wykonujesz z Postmana na komputerze. Aplikacja mobilna nie
-wykonuje jeszcze tych żądań automatycznie; jej połączenie z API jest kolejnym etapem.
+Aplikacja mobilna wykonuje rejestrację i test automatycznie. Poniższe przykłady API
+służą diagnostyce; samo utworzenie instalacji w Postmanie nie loguje tej instalacji
+na telefonie i nie pozwala przypisać dowolnego skopiowanego tokenu Pushy.
 
 ## 1. Uzupełnij klucz i uruchom backend
 
@@ -58,34 +61,29 @@ Nie ponawiaj dołączenia przy każdej wysyłce: tworzy ono nową instalację.
 Dla dalszych żądań ustaw w Postmanie **Authorization → Bearer Token** na ten
 `apiToken`. To prywatny token naszej instalacji, inny niż token Pushy i Secret API Key.
 
-## 3. Przypisz token Pushy telefonu
+## 3. Potwierdź odbiór Pushy w aplikacji
 
-Na telefonie włącz odbiór Pushy i wymagane uprawnienia. W widoku
-**Powiadomienia i uprawnienia → Diagnostyka połączenia** skopiuj token telefonu.
-Szczegóły ustawień Androida opisuje [instrukcja testu Pushy](pushy-test-android.md).
+Zalecany test: dołącz telefonem przez QR, włącz odbiór w ustawieniach aplikacji
+i pozostaw ją otwartą do zakończenia weryfikacji. Mobilka sama zapisuje próbę,
+otrzymuje cichą wiadomość i potwierdza ją z Bearerem swojej instalacji.
 
-Wyślij `PUT http://localhost:8080/api/devices/me/push-endpoint`:
-
-```json
-{"token":"token-Pushy-z-telefonu"}
-```
-
-Odpowiedź `200`:
+Rozpoczęcie protokołu to `PUT http://localhost:8080/api/devices/me/push-endpoint`:
 
 ```json
-{"provider":"PUSHY","registered":true}
+{"token":"token-Pushy-z-telefonu","requestId":"{{$guid}}"}
 ```
 
-Backend bierze instalację, szkołę i rolę z autoryzacji. Żądanie nie wybiera
-odbiorcy po `deviceId`, szkole ani topicu. Odpowiedzi nie ujawniają tokenu.
-Zapis potwierdza przypisanie w bazie; poprawność tokenu w usłudze Pushy zostanie
-sprawdzona przy rzeczywistej próbie wysyłki.
+Dla nowego przypisania odpowiedź ma `active:false`, `status:PENDING`, `requestId`,
+`expiresAt` i `retryAfterSeconds`. Samo przyjęcie żądania nie włącza trasy.
+Przed wysłaniem aplikacja musi zapisać tę samą próbę również w odbiorniku natywnym.
+Backend przekazuje jednorazowy sekret wyłącznie przez Pushy; nie zwraca go Postmanowi.
+Mobilka następnie wykonuje `POST /api/devices/me/push-endpoint/confirm` z
+`{requestId,nonce}`. Dopiero `active:true`, `status:ACTIVE` potwierdza powiązanie.
+W diagnostyce ponowienie używa tego samego konkretnego UUID, nie kolejnego `{{$guid}}`.
 
-Ponowny zapis tego samego tokenu jest bezpieczny. Zmiana tokenu wyłącza starą
-trasę, zachowuje historię i pomija oczekujące wysyłki do niej. Token przypisany
-innej instalacji, również wyłączonej, zwraca `409 PUSH_ENDPOINT_CONFLICT`.
-Nie przenosimy cudzych tokenów automatycznie. Przenoszenie istniejącej trasy po
-reinstalacji wymaga osobnego mechanizmu potwierdzenia własności; obecne API go nie realizuje.
+Jeśli token należał do starej instalacji, poprawny dowód kończy jej dostęp i tworzy
+nową trasę, zachowując historię. Szkoła i rola pochodzą z aktualnego QR. Bez dowodu
+stara instalacja nie traci dostępu. Szczegóły: [automatyczna rejestracja](automatyczna-rejestracja-pushy.md).
 
 ## 4. Wyślij test
 
@@ -134,8 +132,8 @@ tokenem tej samej instalacji. Inne instalacje otrzymają `404`.
 | `SKIPPED` | Trasa została wyłączona lub instalacja utraciła dostęp. |
 
 `ACCEPTED` nie potwierdza odebrania przez telefon ani usłyszenia alarmu. To wynik
-przyjęcia przez dostawcę. Faktyczny odbiór sprawdzasz na telefonie. Potwierdzenia
-z aplikacji i prawdziwe alarmy szkolne wymagają następnych etapów implementacji.
+przyjęcia przez dostawcę. Faktyczny odbiór sprawdzasz na telefonie. Mobilka wysyła również potwierdzenia
+odbioru i wyświetlenia; szkolny alarm testowy oraz odwołanie opisuje [integracja](integracja-serwer.md).
 
 `errorCode` to bezpieczna klasyfikacja, np. `AUTHENTICATION_FAILED`,
 `INVALID_RECIPIENT`, `RATE_LIMITED`, `PROVIDER_UNAVAILABLE` lub `TRANSPORT_ERROR`.

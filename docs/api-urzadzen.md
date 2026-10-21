@@ -189,7 +189,8 @@ w podglądzie. Na komputerze zachowaj `$installation` do dalszych prób; ponowne
 `POST` utworzy kolejną instalację. Token nie jest tokenem dostawcy push.
 Rejestracja tokenu Pushy i wysyłka testu na własny telefon są dostępne przez:
 
-- `PUT /api/devices/me/push-endpoint` — zapis tokenu;
+- `PUT /api/devices/me/push-endpoint` — rozpoczęcie/wznowienie dowodu odbioru `{token,requestId}`;
+- `POST /api/devices/me/push-endpoint/confirm` — potwierdzenie `{requestId,nonce}` odebranego przez Pushy;
 - `DELETE /api/devices/me/push-endpoint` — wyłączenie trasy;
 - `POST /api/devices/me/push-tests` — zakolejkowanie testu z `requestId`;
 - `GET /api/devices/me/push-tests/{eventId}` — własny wynik wysyłki.

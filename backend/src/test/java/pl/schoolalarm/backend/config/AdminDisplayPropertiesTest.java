@@ -35,4 +35,22 @@ class AdminDisplayPropertiesTest {
         properties.setDisplayZone(null);
         assertThatThrownBy(properties::validate).isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void bindsRefreshIntervalAndAllowsDisablingIt() {
+        for (int value : new int[] {0, 5, 30, 300}) {
+            context.withPropertyValues("alarm.admin.refresh-seconds=" + value).run(application -> {
+                assertThat(application).hasNotFailed();
+                assertThat(application.getBean(AdminDisplayProperties.class).getRefreshSeconds()).isEqualTo(value);
+            });
+        }
+    }
+
+    @Test
+    void rejectsUnsafeRefreshIntervals() {
+        for (int value : new int[] {-1, 1, 301}) {
+            context.withPropertyValues("alarm.admin.refresh-seconds=" + value).run(application ->
+                    assertThat(application).hasFailed());
+        }
+    }
 }

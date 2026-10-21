@@ -45,8 +45,17 @@ public class SchoolAlarmRepository {
         }
     }
 
+    public void lockMember(UUID deviceId) {
+        if (jdbc.query("SELECT id FROM devices WHERE id = ? AND api_token_hash IS NOT NULL FOR UPDATE",
+                (row, index) -> row.getObject(1), deviceId).isEmpty()) {
+            throw new PushApiException(401, "UNAUTHORIZED", "Dostęp tej instalacji został zakończony.");
+        }
+    }
+
     public void lockSchool(UUID schoolId) {
-        jdbc.query("SELECT id FROM schools WHERE id = ? FOR UPDATE", (row, index) -> row.getObject(1), schoolId);
+        if (jdbc.query("SELECT id FROM schools WHERE id = ? FOR UPDATE", (row, index) -> row.getObject(1), schoolId).isEmpty()) {
+            throw new PushApiException(401, "UNAUTHORIZED", "Dostęp tej instalacji został zakończony.");
+        }
     }
 
     public Optional<ExistingCommand> command(UUID deviceId, UUID requestId) {

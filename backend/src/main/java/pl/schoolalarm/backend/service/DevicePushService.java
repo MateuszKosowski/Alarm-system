@@ -3,13 +3,13 @@ package pl.schoolalarm.backend.service;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pl.schoolalarm.backend.config.PushyProperties;
 import pl.schoolalarm.backend.model.DeviceRecord;
 import pl.schoolalarm.backend.model.PushOutboxChanged;
+import pl.schoolalarm.backend.model.PushBindingChanged;
 import pl.schoolalarm.backend.model.PushTestRecord;
 import pl.schoolalarm.backend.repository.PushEndpointRepository;
 import pl.schoolalarm.backend.repository.PushEndpointRepository.Endpoint;
@@ -38,38 +38,19 @@ public class DevicePushService {
         lock(device.id());
         short providerId = endpoints.pushyProviderId();
         Endpoint registered = endpoints.findByToken(providerId, token).orElse(null);
-        if (registered != null && !device.id().equals(registered.deviceId())) {
-            if (registered.active() || !registered.releasedForReassignment()) {
-                throw endpointConflict();
-            }
-            // An administrator explicitly released the old route. Preserve its historical owner.
-            registered = null;
-        }
-        Endpoint active = endpoints.findActive(device.id()).orElse(null);
-        if (active != null && registered != null && active.id().equals(registered.id())) {
+        if (registered != null && registered.active() && device.id().equals(registered.deviceId())) {
             return;
         }
-        if (active != null) {
-            outbox.skipPendingForEndpoint(active.id());
-            endpoints.setActive(active.id(), false);
-            events.publishEvent(new PushOutboxChanged());
-        }
-        try {
-            if (registered == null) {
-                endpoints.create(device.id(), providerId, token);
-            } else {
-                endpoints.setActive(registered.id(), true);
-            }
-        } catch (DataIntegrityViolationException ignored) {
-            // A concurrent registration may have claimed this token. Roll back the entire rotation.
-            throw endpointConflict();
-        }
+        // Compatibility for internal callers/older clients may check an existing binding, never create one.
+        throw new PushApiException(409, "PUSH_VERIFICATION_REQUIRED", "Wymagane jest potwierdzenie odbioru powiadomień.");
     }
 
     @Transactional
     public void unregister(DeviceRecord device) {
         requireAndroid(device);
         lock(device.id());
+        endpoints.cancelPendingBindings(device.id());
+        events.publishEvent(new PushBindingChanged());
         endpoints.findActive(device.id()).ifPresent(endpoint -> {
             outbox.skipPendingForEndpoint(endpoint.id());
             endpoints.setActive(endpoint.id(), false);
@@ -119,7 +100,4 @@ public class DevicePushService {
         }
     }
 
-    private PushApiException endpointConflict() {
-        return new PushApiException(409, "PUSH_ENDPOINT_CONFLICT", "Nie można przypisać tego tokenu urządzeniu.");
-    }
 }

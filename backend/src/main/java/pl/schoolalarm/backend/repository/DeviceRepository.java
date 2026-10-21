@@ -36,13 +36,21 @@ public class DeviceRepository {
     }
 
     public Optional<DeviceJoinInvitation> findJoinInvitation(String code) {
+        // Acquire the school before any invitation lock, matching deletion and alarm commands.
+        // A join racing a school removal either completes first or sees an invalid invitation.
+        if (jdbc.query("""
+                SELECT s.id FROM schools s JOIN school_join_codes j ON j.school_id = s.id
+                WHERE j.code = ? FOR SHARE OF s
+                """, (result, row) -> result.getObject(1), code).isEmpty()) {
+            return Optional.empty();
+        }
         return jdbc.query("""
                 SELECT j.school_id, j.role_id, r.code AS role_code, j.expires_at
                 FROM school_join_codes j
                 JOIN schools s ON s.id = j.school_id
                 JOIN roles r ON r.id = j.role_id
                 WHERE j.code = ?
-                FOR SHARE OF j, s, r
+                FOR SHARE OF j, r
                 """, (result, row) -> {
             OffsetDateTime expiresAt = result.getObject("expires_at", OffsetDateTime.class);
             return new DeviceJoinInvitation(result.getObject("school_id", UUID.class),
@@ -68,7 +76,12 @@ public class DeviceRepository {
 
     public void revoke(UUID deviceId) {
         jdbc.update("UPDATE devices SET api_token_hash = NULL WHERE id = ?", deviceId);
-        jdbc.update("UPDATE push_endpoints SET active = FALSE WHERE device_id = ? AND active", deviceId);
+        jdbc.update("UPDATE push_endpoints SET active = FALSE, binding_version = gen_random_uuid() WHERE device_id = ? AND active", deviceId);
+        jdbc.update("""
+                UPDATE push_binding_challenges SET status='REJECTED',encrypted_nonce=NULL,
+                    locked_until=NULL,lock_token=NULL,delivery_finished=TRUE
+                WHERE device_id=? AND status='PENDING'
+                """, deviceId);
         // In-flight HTTP cannot be recalled, but its obsolete lease must no longer commit success.
         jdbc.update("""
                 UPDATE notification_outbox o SET status = 'SKIPPED', locked_until = NULL,

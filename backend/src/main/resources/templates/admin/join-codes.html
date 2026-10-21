@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="pl" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/fragments :: head('Kody dołączenia')}"></head>
-<body>
+<body th:attr="data-refresh-seconds=${adminRefreshSeconds}">
 <a class="skip-link" href="#main-content">Przejdź do treści</a>
 <div class="app-layout">
     <aside th:replace="~{admin/fragments :: sidebar}"></aside>
     <div class="main-area">
         <header th:replace="~{admin/fragments :: topbar}"></header>
-        <main class="page" id="main-content">
+        <main class="page" id="main-content" data-admin-refresh>
             <div class="page-heading">
                 <div><p class="eyebrow">Dane systemu</p><h1>Kody dołączenia</h1><p class="page-description">Twórz zaproszenia do szkoły dla uczniów i nauczycieli.</p></div>
-                <span class="count-badge"><span th:text="${totalRows}">0</span> w systemie</span>
+                <span class="count-badge" data-refresh-region="total-rows"><span th:text="${totalRows}">0</span> w systemie</span>
             </div>
             <div class="notice notice-success" role="status" th:if="${success}" th:text="${success}">Kod został utworzony.</div>
             <div class="notice notice-error" role="alert" th:if="${error}" th:text="${error}">Nie udało się utworzyć kodu.</div>
@@ -49,17 +49,17 @@
                             <p class="field-error" id="join-role-error" th:if="${#fields.hasErrors('roleId')}" th:errors="*{roleId}">Wybierz rolę.</p>
                         </div>
                         <div class="join-form-actions form-wide">
-                            <p class="field-help">Zaproszenie przypisze instalację aplikacji do wybranej szkoły i roli.</p>
+                            <p class="field-help">Zaproszenie przypisze urządzenie do wybranej szkoły i roli.</p>
                             <button class="button button-primary" type="submit" th:disabled="${#lists.isEmpty(schools)}">Wygeneruj QR <span aria-hidden="true">+</span></button>
                         </div>
                     </form>
                 </div>
             </section>
-            <section class="card records-card" aria-labelledby="codes-list-heading">
+            <section class="card records-card" aria-labelledby="codes-list-heading" data-refresh-region="records">
                 <div class="card-heading"><h2 id="codes-list-heading">Lista zaproszeń</h2><span class="muted">Najnowsze na początku</span></div>
                 <div class="table-scroll" th:if="${!#lists.isEmpty(rows)}" tabindex="0" role="region" aria-label="Lista kodów dołączenia">
                     <table>
-                        <thead><tr><th scope="col">Szkoła</th><th scope="col">Rola</th><th scope="col">Kod dołączenia</th><th scope="col">Ważny do</th><th scope="col">Stan</th><th scope="col">Kod QR</th></tr></thead>
+                        <thead><tr><th scope="col">Szkoła</th><th scope="col">Rola</th><th scope="col">Kod dołączenia</th><th scope="col">Ważny do</th><th scope="col">Stan</th><th scope="col">Kod QR</th><th scope="col">Działania</th></tr></thead>
                         <tbody>
                             <tr th:each="row : ${rows}">
                                 <td class="cell-primary" th:text="${row.schoolName}">Szkoła</td>
@@ -68,6 +68,7 @@
                                 <td class="cell-date" th:text="${row.expiresAt}">Data</td>
                                 <td><span class="status-pill" th:classappend="${row.expired} ? 'status-expired' : 'status-active'" th:text="${row.expired} ? 'Wygasły' : 'Ważny'">Ważny</span></td>
                                 <td><a class="inline-link" th:href="@{/admin/join-codes/{id}(id=${row.id})}">Pokaż QR →</a></td>
+                                <td><a class="inline-link link-danger" th:href="@{/admin/join-codes/{id}/delete(id=${row.id})}" th:attr="aria-label=${'Usuń kod QR dla szkoły: ' + row.schoolName + ', rola: ' + row.roleName}">Usuń kod QR</a></td>
                             </tr>
                         </tbody>
                     </table>

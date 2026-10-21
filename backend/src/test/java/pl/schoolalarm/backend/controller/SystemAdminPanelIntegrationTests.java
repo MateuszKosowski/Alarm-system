@@ -96,7 +96,10 @@ class SystemAdminPanelIntegrationTests {
         MfaEnrollment enrollment = enroll();
 
         mvc.perform(get("/admin").session(enrollment.session()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("adminRefreshSeconds", 15))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .contains("data-refresh-seconds=\"15\"", "/admin/static/panel.js"));
         for (String table : new String[]{"schools", "school_join_codes", "persons", "devices", "platforms", "roles",
                 "push_providers", "push_endpoints", "alarm_categories", "alarm_history", "notification_outbox",
                 "system_admin_mfa", "flyway_schema_history"}) {
@@ -199,7 +202,8 @@ class SystemAdminPanelIntegrationTests {
         mvc.perform(get("/admin/records/devices").session(session))
                 .andExpect(status().isOk())
                 .andExpect(result -> assertThat(result.getResponse().getContentAsString())
-                        .contains(deviceId.toString()).doesNotContain(hash));
+                        .contains(deviceId.toString(), "Devices", "Device ID", "Usuń device")
+                        .doesNotContain(hash, "Instalacje aplikacji", "Instalacja"));
         mvc.perform(get("/admin/records/push_endpoints").session(session))
                 .andExpect(status().isOk())
                 .andExpect(result -> assertThat(result.getResponse().getContentAsString())

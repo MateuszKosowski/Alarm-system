@@ -19,6 +19,7 @@ class NotificationSetupScreen extends StatefulWidget {
     this.onRemoteTest,
     this.remoteTestMessage,
     this.remoteTestEnabled,
+    this.remoteRegistrationPending,
     this.remoteListenable,
   });
 
@@ -28,6 +29,7 @@ class NotificationSetupScreen extends StatefulWidget {
   final Future<void> Function()? onRemoteTest;
   final String? Function()? remoteTestMessage;
   final bool Function()? remoteTestEnabled;
+  final bool Function()? remoteRegistrationPending;
   final Listenable? remoteListenable;
 
   @override
@@ -225,23 +227,40 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                 ] else if (settings?.channelBypassesDnd != true) ...[
                   const SizedBox(height: 12),
                   const Text(
-                    'Dostęp jest przyznany. Wyjątek dla alarmów włączysz osobno. '
-                    'Otwórz ustawienia „Alarmy szkolne” '
-                    'i włącz „Pozwól na powiadomienia w trybie Nie przeszkadzać”. '
-                    'Nazwa przełącznika może się różnić na innych telefonach.',
+                    'W ustawieniach „Nie przeszkadzać” znajdź „Aplikacje” '
+                    'lub „Wyjątki” i zezwól na powiadomienia AlarmSystem. '
+                    'Na części telefonów opcja „Pozwól na powiadomienia '
+                    'w trybie Nie przeszkadzać” jest w ustawieniach „Alarmów szkolnych”. '
+                    'Nazwy i dostępność opcji zależą od telefonu. '
+                    'Po powrocie ponownie odczytamy stan z systemu.',
                     style: TextStyle(color: AppColors.muted),
                   ),
+                ],
+                if (settings?.policyAccessGranted == true) ...[
                   const SizedBox(height: 16),
                   OutlinedButton(
-                    key: const Key('notification-bypass-settings-button'),
+                    key: const Key('notification-dnd-exceptions-button'),
                     onPressed: available
-                        ? _controller.openChannelSettings
+                        ? _controller.openDndExceptionSettings
                         : null,
                     child: const Text(
-                      'Włącz alarmy w „Nie przeszkadzać”',
+                      'Otwórz wyjątki „Nie przeszkadzać”',
                       textAlign: TextAlign.center,
                     ),
                   ),
+                  if (settings?.channelBypassesDnd != true) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      key: const Key('notification-bypass-settings-button'),
+                      onPressed: available
+                          ? _controller.openChannelSettings
+                          : null,
+                      child: const Text(
+                        'Ustawienia „Alarmów szkolnych”',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ],
                 if (settings?.dndBlocksAlarm == true) ...[
                   const SizedBox(height: 14),
@@ -398,6 +417,10 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                 title: '6. Test połączenia z serwerem',
                 icon: Icons.cloud_done_outlined,
                 children: [
+                  if (widget.remoteRegistrationPending?.call() == true) ...[
+                    const Text('Sprawdzamy odbiór powiadomień…'),
+                    const SizedBox(height: 12),
+                  ],
                   const Text(
                     'Ta próba dotyczy wyłącznie tego telefonu. Serwer wyśle powiadomienie przez Pushy, również przy zablokowanym ekranie.',
                   ),

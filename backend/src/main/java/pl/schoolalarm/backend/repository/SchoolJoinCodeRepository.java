@@ -44,8 +44,9 @@ public class SchoolJoinCodeRepository {
     }
 
     public boolean schoolExists(UUID schoolId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM schools WHERE id = ?)",
-                Boolean.class, schoolId));
+        // Keep an admin-created invitation and concurrent school deletion in a defined order.
+        return !jdbc.query("SELECT id FROM schools WHERE id = ? FOR SHARE",
+                (result, row) -> result.getObject(1), schoolId).isEmpty();
     }
 
     public boolean joiningRoleExists(short roleId) {

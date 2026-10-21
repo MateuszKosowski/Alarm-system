@@ -26,6 +26,7 @@ import pl.schoolalarm.backend.controller.SchoolAlarmController;
 import pl.schoolalarm.backend.model.DeviceRecord;
 import pl.schoolalarm.backend.repository.DeviceRepository;
 import pl.schoolalarm.backend.service.DevicePushService;
+import pl.schoolalarm.backend.service.PushBindingService;
 import pl.schoolalarm.backend.service.SchoolAlarmService;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class DevicePushAttemptFilterTest {
     private final DevicePushService service = mock(DevicePushService.class);
+    private final PushBindingService bindings = mock(PushBindingService.class);
     private final SchoolAlarmService alarms = mock(SchoolAlarmService.class);
     private final DeviceApiTokenService tokens = new DeviceApiTokenService();
     private final DeviceRepository devices = mock(DeviceRepository.class);
@@ -165,7 +167,7 @@ class DevicePushAttemptFilterTest {
                 tokens, devices, errors());
         DevicePushAttemptFilter limiting = new DevicePushAttemptFilter(
                 new DevicePushAttemptLimiter(new MutableClock(), properties), errors());
-        return MockMvcBuilders.standaloneSetup(new DevicePushController(service), new SchoolAlarmController(alarms))
+        return MockMvcBuilders.standaloneSetup(new DevicePushController(service, bindings), new SchoolAlarmController(alarms))
                 .setControllerAdvice(new DevicePushExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .addFilters(authentication, limiting).build();

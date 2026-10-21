@@ -108,6 +108,23 @@ public class PushyClient implements AutoCloseable {
         return send(job.token(), data, remainingSeconds);
     }
 
+    public PushySendResult sendBindingChallenge(String token, UUID requestId, UUID deviceId, String nonce,
+            Instant issuedAt, Instant expiresAt) {
+        if (!isConfigured()) throw new PushyDeliveryException(Code.NOT_CONFIGURED, false);
+        if (token==null || !SINGLE_TOKEN.matcher(token).matches())
+            throw new PushyDeliveryException(Code.INVALID_RECIPIENT,false);
+        if (requestId==null || deviceId==null || nonce==null || !nonce.matches("[A-Za-z0-9_-]{43}")
+                || issuedAt==null || expiresAt==null || issuedAt.getEpochSecond()<0
+                || !expiresAt.isAfter(issuedAt) || expiresAt.getEpochSecond()-issuedAt.getEpochSecond()>600
+                || issuedAt.isAfter(clock.instant().plusSeconds(properties.getClockSkewSeconds())))
+            throw new PushyDeliveryException(Code.INVALID_PAYLOAD,false);
+        long remaining=expiresAt.getEpochSecond()-clock.instant().getEpochSecond();
+        if (remaining<=0) throw new PushyDeliveryException(Code.EXPIRED,false);
+        return send(token,Map.of("type","push_binding_challenge","request_id",requestId.toString(),
+                "device_id",deviceId.toString(),"nonce",nonce,"issued_at",issuedAt.getEpochSecond(),
+                "expires_at",expiresAt.getEpochSecond()),remaining);
+    }
+
     private PushySendResult send(String deviceToken, Map<String, Object> data, long remainingSeconds) {
         if (json.writeValueAsBytes(data).length > 4096) {
             throw new PushyDeliveryException(Code.INVALID_PAYLOAD, false);

@@ -7,6 +7,41 @@ import 'package:mobile/config/api_config.dart';
 import 'package:mobile/service/school_api.dart';
 
 void main() {
+  for (final entry in [
+    (409, 'PUSH_VERIFICATION_REQUIRED', 'sprawdzanie odbioru'),
+    (410, 'PUSH_REGISTRATION_EXPIRED', 'automatycznie ponowi'),
+    (409, 'PUSH_REGISTRATION_CONFLICT', 'automatycznie ponowi'),
+    (409, 'PUSH_TOKEN_ALREADY_REGISTERED', 'aktualizacji'),
+    (503, 'PUSH_NOT_CONFIGURED', 'skonfigurowanej wysyłki'),
+  ]) {
+    test(
+      'push ${entry.$2} has an automatic recovery message without the removed admin tool',
+      () async {
+        final api = HttpSchoolApi(
+          ApiConfig(baseUrl: Uri.parse('https://school.example')),
+          client: _Client(_Response(entry.$1, {}, {'code': entry.$2})),
+        );
+        addTearDown(api.close);
+        await expectLater(
+          api.request('PUT', '/api/devices/me/push-endpoint', body: {}),
+          throwsA(
+            isA<ApiFailure>()
+                .having(
+                  (failure) => failure.message,
+                  'actionable message',
+                  contains(entry.$3),
+                )
+                .having(
+                  (failure) => failure.message,
+                  'removed tool',
+                  isNot(contains('administrator')),
+                ),
+          ),
+        );
+      },
+    );
+  }
+
   test(
     'production origin rejects http, credentials, paths and query strings',
     () {

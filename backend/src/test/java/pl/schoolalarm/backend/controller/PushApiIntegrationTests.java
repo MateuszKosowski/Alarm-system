@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pl.schoolalarm.backend.config.TestDatabaseConfiguration;
 import pl.schoolalarm.backend.security.DeviceApiTokenService;
+import pl.schoolalarm.backend.security.PushBindingSecrets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -64,6 +65,8 @@ class PushApiIntegrationTests {
     @Autowired
     private DeviceApiTokenService apiTokens;
 
+    @Autowired private PushBindingSecrets bindingSecrets;
+
     private UUID school;
 
     @BeforeEach
@@ -79,18 +82,22 @@ class PushApiIntegrationTests {
         Installation owner = installation(1);
         Installation other = installation(1);
         String pushToken = pushToken();
+        UUID requestId=UUID.randomUUID();
 
         MvcResult result = mvc.perform(put(ENDPOINT).header("Authorization", owner.authorization())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"token":"%s","deviceId":"%s","schoolId":"%s","provider":"OTHER"}
-                                """.formatted(pushToken, other.id(), UUID.randomUUID())))
+                                {"token":"%s","deviceId":"%s","schoolId":"%s","provider":"OTHER","requestId":"%s"}
+                                """.formatted(pushToken, other.id(), UUID.randomUUID(),requestId)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$.provider").value("PUSHY"))
-                .andExpect(jsonPath("$.registered").value(true))
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.status").value("PENDING"))
                 .andReturn();
+
+        confirm(owner,requestId);
 
         assertThat(jdbc.queryForObject("SELECT device_id FROM push_endpoints WHERE token = ?", UUID.class,
                 pushToken)).isEqualTo(owner.id());
@@ -397,9 +404,19 @@ class PushApiIntegrationTests {
     }
 
     private void register(Installation installation, String token) throws Exception {
-        mvc.perform(put(ENDPOINT).header("Authorization", installation.authorization())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + token + "\"}"))
-                .andExpect(status().isOk());
+        UUID requestId=UUID.randomUUID();
+        MvcResult result=mvc.perform(put(ENDPOINT).header("Authorization", installation.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + token + "\",\"requestId\":\""+requestId+"\"}"))
+                .andExpect(status().isOk()).andReturn();
+        if (!Boolean.TRUE.equals(body(result).get("active"))) confirm(installation,requestId);
+    }
+
+    private void confirm(Installation installation, UUID requestId) throws Exception {
+        Map<String,Object> stored=jdbc.queryForMap("SELECT token_hash,encrypted_nonce FROM push_binding_challenges WHERE device_id=? AND request_id=?",installation.id(),requestId);
+        String nonce=bindingSecrets.decrypt(installation.id(),requestId,(String)stored.get("token_hash"),(String)stored.get("encrypted_nonce"));
+        mvc.perform(post(ENDPOINT+"/confirm").header("Authorization",installation.authorization())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\""+requestId+"\",\"nonce\":\""+nonce+"\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     private Map<String, Object> queue(Installation installation, UUID requestId) throws Exception {

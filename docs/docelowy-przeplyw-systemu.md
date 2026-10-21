@@ -327,7 +327,7 @@ Po świadomym włączeniu odbioru kod natywny wywołuje SDK Pushy. SDK uzyskuje 
 telefonu i obsługuje własny transport. Flutter dostaje wynik przez `MethodChannel`.
 Nasz serwerowy Secret API Key nie uczestniczy w tej operacji na telefonie.
 
-Następnie mobilka automatycznie wywołuje istniejący endpoint:
+Następnie mobilka zapisuje lokalnie identyfikator próby i rozpoczyna weryfikację:
 
 ```http
 PUT /api/devices/me/push-endpoint
@@ -337,21 +337,22 @@ Content-Type: application/json
 
 ```json
 {
-  "token": "PUSHY_DEVICE_TOKEN"
+  "token": "PUSHY_DEVICE_TOKEN",
+  "requestId": "UUID_ZAPISANEJ_PROBY"
 }
 ```
 
-Backend ustala instalację z Bearera, wybiera dostawcę `PUSHY` i zapisuje trasę.
-Nie przyjmuje od telefonu dowolnego `deviceId`, szkoły ani odbiorcy do przypisania.
-Odpowiedź `200` potwierdza zapis trasy, a nie fizyczny odbiór wiadomości.
+Backend nie aktywuje nowej trasy od razu. Wysyła cichą wiadomość techniczną z
+jednorazowym sekretem. Odbiornik akceptuje ją tylko dla bieżącej lokalnej próby i
+instalacji. Aplikacja potwierdza `{requestId,nonce}` na
+`POST /api/devices/me/push-endpoint/confirm` z własnym Bearerem. Sekret nie trafia
+w odpowiedzi inicjującej HTTP. Wiadomość nie jest alarmem i nie uruchamia sygnalizacji.
 
-Ten sam token dla tej samej instalacji można zapisać ponownie. Zmiana tokenu
-wyłącza starą trasę i zachowuje jej historię. Cudzy token daje obecnie `409`,
-także gdy stara trasa jest nieaktywna.
-
-Przypisanie opiera się dziś na uwierzytelnionym kliencie i przekazanym tokenie SDK.
-Przy wdrażaniu kontrolowanego przejmowania trasy po reinstalacji trzeba osobno
-potwierdzać własność; sam token routingu nie rozwiązuje tego problemu.
+Dopiero poprawny dowód tworzy aktywny endpoint. Przy reinstalacji unieważnia też
+zastąpioną instalację; zachowuje jej historię i dotychczasowych właścicieli wysyłek.
+Szkoła i rola wynikają wyłącznie z nowego QR. Ponowne zgłoszenie już aktywnej trasy
+przez tę samą instalację nie wymaga kolejnego dowodu. Procedurę, błędy, ponowienia
+i parametry `.env` opisuje [automatyczna rejestracja Pushy](automatyczna-rejestracja-pushy.md).
 
 ### 6.5. Test i powrót do aplikacji
 
@@ -908,16 +909,14 @@ Reinstalacja może usunąć token API, lokalne przypisanie, zgody i zapisane wł
 odbioru. Aktualny token SDK zawsze trzeba odczytać ponownie; nie zakładamy, że po
 reinstalacji musi być taki sam albo musi być inny.
 
-Nowy join tworzy nową instalację. Gdy Pushy zwróci token należący w naszej bazie
-do starej instalacji, obecne API zwróci `409` zamiast automatycznie go przejąć.
+Nowy join tworzy nową instalację. Gdy Pushy zwróci adres należący w naszej bazie
+do starej instalacji, protokół cichej weryfikacji z sekcji 6.4 sprawdza odbiór na
+nowej instalacji. Dopiero poprawne potwierdzenie kończy stary dostęp. Ręczne
+narzędzie odzyskiwania zostało usunięte; brak dowodu pozostawia stare przypisanie
+bez zmian, a aplikacja ponawia próbę po odzyskaniu połączenia.
 
-**DO WDROŻENIA:** kontrolowane odzyskanie własności, np. zatwierdzenie przez
-administratora szkoły lub osobny protokół dowodu posiadania telefonu.
-Samo oznaczenie starej trasy jako nieaktywnej nie rozwiązuje dzisiejszego konfliktu.
-
-Nie wolno po prostu zmienić `device_id` starego endpointu: historyczne zadania
-zaczęłyby wyglądać jak wysyłki do nowej instalacji. Docelowy schemat musi zachować
-stare powiązanie i oddzielić aktywną własność tokenu od historycznych tras.
+Nie zmieniamy `device_id` starego endpointu: historyczne zadania pozostałyby wtedy
+błędnie przypisane. Nowa instalacja otrzymuje nowy endpoint i własny dostęp.
 
 ## 16. Konfiguracja i wdrożenie na serwerze
 

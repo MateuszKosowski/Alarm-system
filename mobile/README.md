@@ -41,6 +41,7 @@ Plik: `build/app/outputs/flutter-apk/app-debug.apk`. To wersja debug, do lokalny
 - `API_TIMEOUT_SECONDS` — domyślnie 90 sekund, aby uwzględnić uruchamianie serwera;
 - `API_STATUS_REFRESH_SECONDS` — domyślnie 15 sekund, odświeżanie statusu wyłącznie w aktywnej aplikacji;
 - `API_NATIVE_REFRESH_SECONDS` — domyślnie 2 sekundy, lokalny odczyt wyniku odbiornika Androida;
+- `API_PUSH_RETRY_SECONDS` — domyślnie 15 sekund, odstęp ponowienia po błędzie rejestracji powiadomień; podczas weryfikacji aplikacja respektuje też czas podany przez serwer;
 - `DEMO_MODE` — `false` dla integracji z serwerem.
 
 Adres można też podać przez `--dart-define=API_BASE_URL=https://twoj-serwer.example`.
@@ -72,8 +73,11 @@ Dotyczy to bibliotek Androida; hot reload kodu Darta pozostaje dostępny.
 8. Wspólny ekran konfiguracji uprawnień Androida, baterii i odbioru Pushy oraz
    prawdziwe lokalne powiadomienie testowe z dźwiękiem i wibracją, bez połączenia
    z serwerem.
-9. Automatyczne przypisanie tokenu Pushy do zalogowanej instalacji po włączeniu
-   odbioru. Nie trzeba kopiować tokenów do Postmana.
+9. Automatyczne przypisanie tokenu Pushy po potwierdzeniu odbioru cichej wiadomości
+   technicznej przez bieżącą instalację. Podczas konfiguracji pozostaw aplikację otwartą.
+   Po reinstalacji potwierdzona nowa instalacja zastępuje starą; szkoła i rola wynikają
+   wyłącznie z nowego QR. Nie trzeba kopiować tokenów ani wykonywać ręcznego odzyskiwania
+   w panelu. Do zakończenia weryfikacji aplikacja pokazuje oczekiwanie i blokuje zdalny test.
 10. Zdalny test pojedynczego telefonu: **Otwórz ustawienia → Test połączenia
     z serwerem**. Potwierdzenie dotyczy konkretnego `eventId`, nie poprzedniej próby.
 11. Dwa telefony lub telefon i emulator: nauczyciel **Wyślij alarm testowy**,

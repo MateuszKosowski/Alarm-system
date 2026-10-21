@@ -10,6 +10,7 @@ targetRules = ["generic-api-key"]
 regexTarget = "secret"
 paths = [
   '''(^|/)backend/src/test/resources/application-test\.properties$''',
-  '''(^|/)backend/src/test/java/pl/schoolalarm/backend/controller/(TeacherJoinTransaction|SystemAdminPanel|SchoolJoinCode|DeviceApi)IntegrationTests\.java$''',
+  '''(^|/)backend/src/test/java/pl/schoolalarm/backend/controller/(TeacherJoinTransaction|SystemAdminPanel|SchoolJoinCode|DeviceApi|AdminDeletion|AdminJoinCodeDeletion)IntegrationTests\.java$''',
+  '''(^|/)backend/src/test/java/pl/schoolalarm/backend/security/PushBindingSecretsTest\.java$''',
 ]
 regexes = ['''^AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=?$''']

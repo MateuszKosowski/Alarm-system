@@ -52,6 +52,7 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
   bool _polling = false;
   String? _configurationError;
   String? _lastEventId;
+  int _handledRevocationCount = 0;
   @override
   void initState() {
     super.initState();
@@ -72,7 +73,20 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final revocations = _school?.accessRevocationCount ?? 0;
+    if (revocations > _handledRevocationCount) {
+      _handledRevocationCount = revocations;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _school?.hasSession == true) return;
+        // A settings route or confirmation dialog must not cover the welcome screen.
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        _routeOpen = false;
+        _lastEventId = null;
+        unawaited(_push.disconnect());
+      });
+    }
   }
 
   void _pushChanged() {
@@ -104,7 +118,7 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
     _apiTimer = Timer.periodic(Duration(seconds: seconds), (_) {
       if (_school?.pendingLeave == true && !_routeOpen) {
         unawaited(_school!.retryPending());
-      } else if (_school?.hasSession == true && !_routeOpen) {
+      } else if (_school?.hasSession == true) {
         unawaited(_school!.refresh());
         unawaited(_school!.pollTest());
       }
@@ -165,7 +179,7 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
   }
 
   Future<void> _scan() async {
-    if (_routeOpen || _school!.busy) return;
+    if (_routeOpen || _school!.busy || _school!.revoking) return;
     _routeOpen = true;
     final result = await Navigator.of(context).push<QrScanResult>(
       MaterialPageRoute(
@@ -182,7 +196,7 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
   }
 
   Future<void> _manual() async {
-    if (_routeOpen || _school!.busy) return;
+    if (_routeOpen || _school!.busy || _school!.revoking) return;
     _routeOpen = true;
     final result = await Navigator.of(
       context,
@@ -201,6 +215,8 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
         onRemoteTest: _school!.sendSelfTest,
         remoteTestMessage: () => _school!.testMessage,
         remoteTestEnabled: () => _school!.pushLinked && !_school!.busy,
+        remoteRegistrationPending: () =>
+            _school!.pendingPushRegistration && _push.status?.enabled == true,
         remoteListenable: _school,
       ),
     );
@@ -343,7 +359,7 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
         onScan: _scan,
         onManual: _manual,
         onDemo: () {},
-        busy: school.busy,
+        busy: school.busy || school.revoking,
         error: school.error,
       );
     }
@@ -512,6 +528,9 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
                 Text(
                   school.pushLinked
                       ? 'Telefon jest przypisany do odbioru powiadomień.'
+                      : school.pendingPushRegistration &&
+                            _push.status?.enabled == true
+                      ? 'Sprawdzamy odbiór powiadomień…'
                       : 'Włącz odbiór w tle, aby połączyć telefon z systemem powiadomień.',
                 ),
                 const SizedBox(height: 16),

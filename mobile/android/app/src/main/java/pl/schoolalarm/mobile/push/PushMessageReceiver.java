@@ -23,6 +23,17 @@ public final class PushMessageReceiver extends BroadcastReceiver {
             if (extras == null) {
                 return;
             }
+            if (PushBindingChallenge.TYPE.equals(extras.get("type"))) {
+                // Keep control messages outside the alarm path, including its failure diagnostics.
+                try {
+                    Map<String, Object> control = new LinkedHashMap<>();
+                    for (String name : PushBindingChallenge.FIELDS) control.put(name, extras.get(name));
+                    SchoolAlarmRuntime.receivePushRegistration(context, control, SchoolAlarmRuntime.nowMillis(context));
+                } catch (RuntimeException ignored) {
+                    // Malformed/stale control messages are silent and can never trigger an alarm fallback.
+                }
+                return;
+            }
             Map<String, Object> data = new LinkedHashMap<>();
             // Read only the supported schema. Extra transport metadata cannot change behavior.
             for (String name : new String[] {"type", "event_id", "issued_at", "expires_at", "message",

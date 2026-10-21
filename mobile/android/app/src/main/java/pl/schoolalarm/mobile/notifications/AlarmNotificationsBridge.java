@@ -55,6 +55,10 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                     openSettings(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
                     result.success(null);
                     break;
+                case "openDndExceptionSettings":
+                    openDndExceptionSettings();
+                    result.success(null);
+                    break;
                 case "openChannelSettings":
                     openChannelSettings();
                     result.success(null);
@@ -153,6 +157,19 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                     .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()));
         } else {
             openSettings(appDetailsIntent());
+        }
+    }
+
+    private void openDndExceptionSettings() {
+        // Ask Android for its own exception editor; OEMs can place it in different menus.
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS));
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));
+            } catch (ActivityNotFoundException | SecurityException soundUnavailable) {
+                activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
+            }
         }
     }
 

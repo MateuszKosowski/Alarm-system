@@ -2,6 +2,7 @@ package pl.schoolalarm.mobile.push;
 
 import android.content.Context;
 import android.os.SystemClock;
+import android.os.Vibrator;
 import android.provider.Settings;
 
 import org.json.JSONArray;
@@ -10,7 +11,9 @@ import org.json.JSONObject;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import pl.schoolalarm.mobile.BuildConfig;
 import pl.schoolalarm.mobile.notifications.AlarmNotificationService;
@@ -21,8 +24,104 @@ public final class SchoolAlarmRuntime {
     private static final String MEMBERSHIP = "native_membership";
     private static final String STATES = "school_alarm_states";
     private static final String CLOCK = "school_server_clock";
+    private static final String REVOKED = "revoked_membership";
+    private static final String PUSH_REGISTRATION = "push_binding_registration";
 
     private SchoolAlarmRuntime() { }
+
+    /** Must be persisted before initiating HTTPS registration: a push may arrive first. */
+    public static synchronized void setPushRegistration(Context context, Map<?, ?> values) {
+        String request = PushBindingChallenge.uuid(values.get("requestId"));
+        Object rawToken = values.get("token");
+        JSONObject member = membership(context);
+        if (!(rawToken instanceof String) || member == null || !PushRuntime.isEnabled(context)
+                || !rawToken.equals(PushRuntime.deviceToken(context))) {
+            throw new IllegalArgumentException("Push registration no longer matches this installation");
+        }
+        MembershipCredential identity = credential(member);
+        PushRegistrationState previous = pushRegistration(context);
+        if (previous != null && previous.sameRequest(request, (String) rawToken, identity)) return;
+        writePushRegistration(context, new PushRegistrationState(request, (String) rawToken, identity));
+    }
+
+    /** A response for an earlier request cannot clear a newer pending registration. */
+    public static synchronized void clearPushRegistration(Context context, String expectedRequestId) {
+        if (expectedRequestId == null) {
+            SecureSessionStore.remove(context, PUSH_REGISTRATION);
+            return;
+        }
+        PushBindingChallenge.uuid(expectedRequestId);
+        PushRegistrationState pending = pushRegistration(context);
+        if (pending != null && pending.canClear(expectedRequestId)) {
+            SecureSessionStore.remove(context, PUSH_REGISTRATION);
+        }
+    }
+
+    /** This control message never touches alarms, delivery history, haptics or notification receipts. */
+    static synchronized void receivePushRegistration(Context context, Map<String, ?> payload, long nowMillis) {
+        if (!PushRuntime.isEnabled(context)) return;
+        JSONObject member = membership(context);
+        PushRegistrationState pending = pushRegistration(context);
+        String currentPushToken = PushRuntime.deviceToken(context);
+        if (member == null || pending == null || !pending.matches(credential(member), currentPushToken)) return;
+        PushBindingChallenge challenge = PushBindingChallenge.parse(payload, nowMillis / 1000,
+                BuildConfig.PUSH_BINDING_MAX_TTL_SECONDS, BuildConfig.PUSH_TEST_CLOCK_SKEW_SECONDS);
+        PushRegistrationState updated = pending.receive(challenge, credential(member), currentPushToken);
+        if (updated != pending) writePushRegistration(context, updated);
+    }
+
+    static synchronized Map<String, Object> pushRegistrationProof(Context context) {
+        if (!PushRuntime.isEnabled(context)) return null;
+        JSONObject member = membership(context);
+        PushRegistrationState pending = pushRegistration(context);
+        if (member == null || pending == null || !pending.hasCurrentProof(credential(member),
+                PushRuntime.deviceToken(context), nowMillis(context) / 1000)) return null;
+        Map<String, Object> proof = new LinkedHashMap<>();
+        proof.put("requestId", pending.requestId);
+        proof.put("nonce", pending.proof.nonce);
+        return proof;
+    }
+
+    private static PushRegistrationState pushRegistration(Context context) {
+        String raw = SecureSessionStore.read(context, PUSH_REGISTRATION);
+        if (raw == null) return null;
+        try {
+            JSONObject saved = new JSONObject(raw);
+            MembershipCredential identity = new MembershipCredential(saved.getString("deviceId"),
+                    saved.getString("origin"), saved.getString("tokenDigest"), saved.getString("generation"));
+            PushRegistrationState state = new PushRegistrationState(saved.getString("requestId"),
+                    saved.getString("pushToken"), identity);
+            JSONObject proof = saved.optJSONObject("proof");
+            if (proof != null) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("type", PushBindingChallenge.TYPE);
+                payload.put("request_id", state.requestId);
+                payload.put("device_id", identity.deviceId);
+                payload.put("nonce", proof.getString("nonce"));
+                payload.put("issued_at", proof.getLong("issuedAt"));
+                payload.put("expires_at", proof.getLong("expiresAt"));
+                PushBindingChallenge challenge = PushBindingChallenge.parse(payload, proof.getLong("issuedAt"),
+                        BuildConfig.PUSH_BINDING_MAX_TTL_SECONDS, BuildConfig.PUSH_TEST_CLOCK_SKEW_SECONDS);
+                state = state.receive(challenge, identity, state.pushToken);
+            }
+            return state;
+        } catch (JSONException | IllegalArgumentException invalid) {
+            throw new IllegalStateException("Push registration could not be read");
+        }
+    }
+
+    private static void writePushRegistration(Context context, PushRegistrationState state) {
+        try {
+            JSONObject saved = new JSONObject().put("requestId", state.requestId).put("pushToken", state.pushToken)
+                    .put("deviceId", state.membership.deviceId).put("origin", state.membership.origin)
+                    .put("tokenDigest", state.membership.tokenDigest).put("generation", state.membership.generation);
+            if (state.proof != null) saved.put("proof", new JSONObject().put("nonce", state.proof.nonce)
+                    .put("issuedAt", state.proof.issuedAt).put("expiresAt", state.proof.expiresAt));
+            SecureSessionStore.write(context, PUSH_REGISTRATION, saved.toString());
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Push registration could not be saved");
+        }
+    }
 
     public static synchronized void setMembership(Context context, Map<?, ?> values) {
         try {
@@ -33,13 +132,20 @@ public final class SchoolAlarmRuntime {
                 throw new IllegalArgumentException("Invalid installation credential");
             }
             String origin = origin(values.get("apiBaseUrl"));
+            MembershipCredential incoming = MembershipCredential.authenticated(deviceId, origin, (String) rawToken, "");
+            if (incoming.sameCredential(revoked(context))) {
+                throw new IllegalStateException("This installation is no longer authorized");
+            }
             JSONObject previous = membership(context);
-            if (previous != null && (!deviceId.equals(previous.optString("deviceId"))
-                    || !origin.equals(previous.optString("apiBaseUrl")))) clearMembership(context);
+            boolean sameCredential = previous != null && incoming.sameCredential(credential(previous));
+            if (previous != null && !sameCredential) clearMembership(context);
             JSONObject membership = new JSONObject();
             membership.put("schoolId", schoolId).put("deviceId", deviceId)
-                    .put("apiToken", rawToken).put("apiBaseUrl", origin);
+                    .put("apiToken", rawToken).put("apiBaseUrl", origin)
+                    .put("generation", sameCredential && !previous.optString("generation").isEmpty()
+                            ? previous.getString("generation") : UUID.randomUUID().toString());
             SecureSessionStore.write(context, MEMBERSHIP, membership.toString());
+            SecureSessionStore.remove(context, REVOKED);
             if (values.get("serverTime") instanceof String) {
                 JSONObject clock = new JSONObject().put("serverMillis", Instant.parse((String) values.get("serverTime")).toEpochMilli())
                         .put("elapsedMillis", SystemClock.elapsedRealtime()).put("boot", boot(context));
@@ -51,11 +157,112 @@ public final class SchoolAlarmRuntime {
         }
     }
 
+    /** Only a 401 for the still-current authenticated request may revoke local membership. */
+    public static synchronized boolean invalidateMembership(Context context, JSONObject expected) {
+        if (!isCurrentMembership(context, expected)) return false;
+        JSONObject current = membership(context);
+        MembershipCredential identity = credential(current);
+        try {
+            JSONObject marker = new JSONObject().put("deviceId", identity.deviceId)
+                    .put("origin", identity.origin).put("tokenDigest", identity.tokenDigest);
+            // A durable tombstone prevents an in-flight UI save from restoring a rejected credential.
+            SecureSessionStore.write(context, REVOKED, marker.toString());
+            String rawSession = SecureSessionStore.read(context, "session");
+            if (rawSession != null) {
+                JSONObject session = new JSONObject(rawSession);
+                if (session.has("apiToken") && identity.sameCredential(sessionCredential(session))) {
+                    SecureSessionStore.remove(context, "session");
+                }
+            }
+            // Disable unscoped self-tests as well; any earlier delivery completes before cleanup.
+            PushRuntime.disableForRevocation(context);
+            clearMembership(context);
+            return true;
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Membership could not be invalidated");
+        }
+    }
+
+    static synchronized boolean isCurrentMembership(Context context, JSONObject expected) {
+        JSONObject current = membership(context);
+        return current != null && credential(expected).sameGeneration(credential(current));
+    }
+
+    public static synchronized String revokedDeviceId(Context context) {
+        MembershipCredential identity = revoked(context);
+        return identity == null ? null : identity.deviceId;
+    }
+
+    public static synchronized String revokedApiBaseUrl(Context context) {
+        MembershipCredential identity = revoked(context);
+        return identity == null ? null : identity.origin;
+    }
+
+    public static synchronized void saveSession(Context context, String raw) {
+        try {
+            JSONObject session = new JSONObject(raw);
+            if (session.has("apiToken") && sessionCredential(session).sameCredential(revoked(context))) {
+                throw new IllegalStateException("This installation is no longer authorized");
+            }
+            SecureSessionStore.write(context, "session", raw);
+        } catch (JSONException invalid) {
+            throw new IllegalArgumentException("Invalid session");
+        }
+    }
+
+    public static synchronized String loadSession(Context context) {
+        String raw = SecureSessionStore.read(context, "session");
+        if (raw == null) return null;
+        try {
+            JSONObject session = new JSONObject(raw);
+            if (session.has("apiToken") && sessionCredential(session).sameCredential(revoked(context))) {
+                SecureSessionStore.remove(context, "session");
+                String rawMembership = SecureSessionStore.read(context, MEMBERSHIP);
+                if (rawMembership != null
+                        && sessionCredential(session).sameCredential(credential(new JSONObject(rawMembership)))) {
+                    clearMembership(context);
+                }
+                return null;
+            }
+            return raw;
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Session could not be read");
+        }
+    }
+
+    private static MembershipCredential sessionCredential(JSONObject session) throws JSONException {
+        return MembershipCredential.authenticated(session.getString("deviceId"),
+                session.getString("origin"), session.getString("apiToken"), "");
+    }
+
+    private static MembershipCredential credential(JSONObject membership) {
+        return MembershipCredential.authenticated(membership.optString("deviceId"),
+                membership.optString("apiBaseUrl"), membership.optString("apiToken"),
+                membership.optString("generation"));
+    }
+
+    private static MembershipCredential revoked(Context context) {
+        String raw = SecureSessionStore.read(context, REVOKED);
+        if (raw == null) return null;
+        try {
+            JSONObject marker = new JSONObject(raw);
+            return new MembershipCredential(marker.getString("deviceId"), marker.getString("origin"),
+                    marker.getString("tokenDigest"), "");
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Revocation state could not be read");
+        }
+    }
+
     public static synchronized void clearMembership(Context context) {
+        SecureSessionStore.remove(context, PUSH_REGISTRATION);
+        AlarmNotificationService notifications = new AlarmNotificationService(context);
+        notifications.cancelTest();
+        Vibrator vibrator = context.getSystemService(Vibrator.class);
+        if (vibrator != null) vibrator.cancel();
         JSONArray states = states(context);
         for (int index = 0; index < states.length(); index++) {
             JSONObject state = states.optJSONObject(index);
-            if (state != null) new AlarmNotificationService(context).clearSchoolAlarm(state.optString("alarmId"));
+            if (state != null) notifications.clearSchoolAlarm(state.optString("alarmId"));
         }
         SecureSessionStore.remove(context, MEMBERSHIP);
         SecureSessionStore.remove(context, STATES);
@@ -67,7 +274,14 @@ public final class SchoolAlarmRuntime {
         String raw = SecureSessionStore.read(context, MEMBERSHIP);
         if (raw == null) return null;
         try {
-            return new JSONObject(raw);
+            JSONObject membership = new JSONObject(raw);
+            if (credential(membership).sameCredential(revoked(context))) return null;
+            if (membership.optString("generation").isEmpty()) {
+                // Upgrade older persisted memberships before any background request captures them.
+                membership.put("generation", UUID.randomUUID().toString());
+                SecureSessionStore.write(context, MEMBERSHIP, membership.toString());
+            }
+            return membership;
         } catch (JSONException invalid) {
             throw new IllegalStateException("Membership could not be read");
         }

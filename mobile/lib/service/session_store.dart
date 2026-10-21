@@ -8,6 +8,8 @@ abstract interface class SessionStore {
   Future<void> clear();
   Future<void> setMembership(Map<String, dynamic> value);
   Future<void> clearMembership();
+  Future<void> setPushRegistration(Map<String, dynamic> value);
+  Future<void> clearPushRegistration({String? requestId});
   Future<void> applyAlarm(Map<String, dynamic> value);
 }
 
@@ -36,6 +38,15 @@ class NativeSessionStore implements SessionStore {
       _channel.invokeMethod('setMembership', value);
   @override
   Future<void> clearMembership() => _channel.invokeMethod('clearMembership');
+  @override
+  Future<void> setPushRegistration(Map<String, dynamic> value) =>
+      _channel.invokeMethod('setPushRegistration', value);
+  @override
+  Future<void> clearPushRegistration({String? requestId}) =>
+      _channel.invokeMethod(
+        'clearPushRegistration',
+        requestId == null ? <String, dynamic>{} : {'requestId': requestId},
+      );
   @override
   Future<void> applyAlarm(Map<String, dynamic> value) => _channel.invokeMethod(
     'applyAlarmState',

@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="pl" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/fragments :: head('Szkoły')}"></head>
-<body>
+<body th:attr="data-refresh-seconds=${adminRefreshSeconds}">
 <a class="skip-link" href="#main-content">Przejdź do treści</a>
 <div class="app-layout">
     <aside th:replace="~{admin/fragments :: sidebar}"></aside>
     <div class="main-area">
         <header th:replace="~{admin/fragments :: topbar}"></header>
-        <main class="page" id="main-content">
-            <div class="page-heading"><div><p class="eyebrow">Dane systemu</p><h1>Szkoły</h1><p class="page-description">Twórz szkoły i przeglądaj zarejestrowane placówki.</p></div><span class="count-badge"><span th:text="${totalRows}">0</span> w systemie</span></div>
+        <main class="page" id="main-content" data-admin-refresh>
+            <div class="page-heading"><div><p class="eyebrow">Dane systemu</p><h1>Szkoły</h1><p class="page-description">Twórz szkoły i zarządzaj zarejestrowanymi placówkami.</p></div><span class="count-badge" data-refresh-region="total-rows"><span th:text="${totalRows}">0</span> w systemie</span></div>
             <div class="notice notice-success" role="status" th:if="${success}" th:text="${success}">Szkoła została utworzona.</div>
             <div class="notice notice-error" role="alert" th:if="${error}" th:text="${error}">Nie udało się zapisać szkoły.</div>
             <section class="card create-card" id="new-school" aria-labelledby="new-school-heading">
@@ -18,10 +18,10 @@
                     <button class="button button-primary" type="submit">Utwórz szkołę</button>
                 </form>
             </section>
-            <section class="card records-card" aria-labelledby="school-list-heading">
+            <section class="card records-card" aria-labelledby="school-list-heading" data-refresh-region="records">
                 <div class="card-heading"><h2 id="school-list-heading">Lista szkół</h2><span class="muted">Najnowsze na początku</span></div>
                 <div class="table-scroll" th:if="${!#lists.isEmpty(rows)}" tabindex="0" role="region" aria-label="Lista szkół">
-                    <table><thead><tr><th scope="col">Nazwa szkoły</th><th scope="col">Identyfikator</th><th scope="col">Utworzono</th></tr></thead><tbody><tr th:each="row : ${rows}"><td class="cell-primary" th:text="${row['name']}">Szkoła</td><td class="cell-mono" th:text="${row['id']}">Identyfikator</td><td class="cell-date" th:text="${row['created_at']}">Data</td></tr></tbody></table>
+                    <table><thead><tr><th scope="col">Nazwa szkoły</th><th scope="col">Identyfikator</th><th scope="col">Utworzono</th><th scope="col">Działania</th></tr></thead><tbody><tr th:each="row : ${rows}"><td class="cell-primary" th:text="${row['name']}">Szkoła</td><td class="cell-mono" th:text="${row['id']}">Identyfikator</td><td class="cell-date" th:text="${row['created_at']}">Data</td><td><a class="inline-link link-danger" th:href="@{/admin/schools/{id}/delete(id=${row['id']})}" th:attr="aria-label=${'Usuń szkołę: ' + row['name']}">Usuń szkołę</a></td></tr></tbody></table>
                 </div>
                 <div class="empty-state" th:if="${#lists.isEmpty(rows)}"><span class="empty-mark" aria-hidden="true">+</span><h3>Jeszcze nie ma szkół</h3><p>Dodaj pierwszą placówkę, korzystając z formularza powyżej.</p></div>
                 <footer th:replace="~{admin/fragments :: pagination('/admin/schools')}"></footer>

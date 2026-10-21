@@ -135,6 +135,7 @@ class HttpSchoolApi implements SchoolApi {
   ) => switch (status) {
     401 => 'Dostęp tej instalacji wygasł lub został wyłączony. Dołącz ponownie do szkoły.',
     403 => 'Nie masz uprawnień do tej operacji.',
+    410 when code == 'PUSH_REGISTRATION_EXPIRED' => 'Upłynął czas potwierdzenia odbioru powiadomień. Aplikacja automatycznie ponowi połączenie.',
     404 || 410 => 'Nie znaleziono zaproszenia lub danych. Kod mógł wygasnąć.',
     409 when code == 'JOIN_ATTEMPT_REVOKED' => 'Poprzednie dołączenie zostało unieważnione. Zeskanuj aktualny kod szkoły i dołącz ponownie.',
     409 when code == 'JOIN_ATTEMPT_CONFLICT' =>
@@ -143,15 +144,18 @@ class HttpSchoolApi implements SchoolApi {
       'W tej szkole trwa już alarm testowy. Odświeżono jego status.',
     409 when code == 'ALARM_EXPIRED' =>
       'Ten alarm już wygasł. Odświeżono jego status.',
+    409 when code == 'PUSH_VERIFICATION_REQUIRED' => 'Trwa sprawdzanie odbioru powiadomień na tym telefonie. Poczekaj na automatyczne potwierdzenie.',
+    409 when code == 'PUSH_REGISTRATION_CONFLICT' => 'Przypisanie odbiornika zmieniło się. Aplikacja automatycznie ponowi potwierdzenie odbioru.',
     409 =>
       code == 'PUSH_TOKEN_ALREADY_REGISTERED' ||
               code == 'PUSH_TOKEN_CONFLICT' ||
               code == 'PUSH_ENDPOINT_CONFLICT'
-          ? 'Ten odbiornik jest przypisany do innej instalacji. Poproś administratora o zwolnienie poprzedniego przypisania.'
+          ? 'Serwer wymaga aktualizacji obsługi ponownego przypisania powiadomień. Spróbuj ponownie po aktualizacji serwera.'
           : 'Dane zmieniły się lub operacja jest w konflikcie. Odśwież widok i spróbuj ponownie.',
     429 =>
       'Zbyt wiele prób. Spróbuj ponownie ${retry == null ? 'za chwilę' : 'za ${retry.inSeconds} s'}.',
     400 || 422 => 'Sprawdź kod i dane formularza. Serwer odrzucił żądanie.',
+    503 when code == 'PUSH_NOT_CONFIGURED' => 'Serwer nie ma jeszcze skonfigurowanej wysyłki powiadomień. Spróbuj ponownie później.',
     >= 500 => 'Serwer jest chwilowo niedostępny. Spróbuj ponownie.',
     >= 300 && < 400 =>
       'Serwer próbuje przekierować żądanie. Sprawdź konfigurację aplikacji.',
