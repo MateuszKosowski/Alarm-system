@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../config/api_config.dart';
-import '../config/app_theme.dart';
 import '../controller/connected_school_controller.dart';
 import '../controller/notification_setup_controller.dart';
 import '../controller/push_connection_controller.dart';
@@ -14,6 +13,7 @@ import '../service/school_api.dart';
 import '../service/session_store.dart';
 import '../widgets/leave_school_dialog.dart';
 import '../widgets/onboarding_layout.dart';
+import '../widgets/school_alarm_card.dart';
 import 'manual_code_screen.dart';
 import 'notification_setup_screen.dart';
 import 'qr_scanner_screen.dart';
@@ -421,93 +421,66 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
             ),
           ),
           const SizedBox(height: 18),
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(
-                  active
-                      ? Icons.campaign_rounded
-                      : cancelled
-                      ? Icons.check_circle_outline
-                      : Icons.shield_outlined,
-                  color: active ? Colors.red : AppColors.teal,
-                  size: 38,
+          SchoolAlarmCard(
+            key: const Key('school-alarm-card'),
+            state: active
+                ? SchoolAlarmCardState.active
+                : cancelled
+                ? SchoolAlarmCardState.cancelled
+                : school.lastSyncedAt == null
+                ? SchoolAlarmCardState.unknown
+                : SchoolAlarmCardState.idle,
+            title: status,
+            message: alarm?.message,
+            reportedBy: alarm?.triggeredByName,
+            offline: !school.online,
+            refreshing: school.refreshing,
+            onRefresh: school.busy || school.refreshing ? null : school.refresh,
+            actions: [
+              if (member.role == SchoolRole.teacher) ...[
+                ActionButton(
+                  key: const Key('school-start-alarm-button'),
+                  label: 'Wyślij alarm testowy',
+                  icon: Icons.campaign_outlined,
+                  onPressed:
+                      school.canMutate &&
+                          school.canManageAlarms &&
+                          !active &&
+                          !school.pendingAlarmCommand
+                      ? _startAlarm
+                      : null,
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  status,
-                  key: const Key('school-alarm-status'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                if (alarm != null) ...[
-                  const SizedBox(height: 8),
-                  Text(alarm.message),
-                  if (alarm.triggeredByName != null)
-                    Text('Zgłosił(a): ${alarm.triggeredByName}'),
-                ],
                 const SizedBox(height: 10),
-                Text(
-                  school.online ? 'Stan pobrany z serwera.' : 'Brak aktualnego połączenia. Wyświetlamy ostatni znany stan.',
-                  style: const TextStyle(color: AppColors.muted),
+                OutlinedButton(
+                  key: const Key('school-cancel-alarm-button'),
+                  onPressed:
+                      school.canMutate &&
+                          school.canManageAlarms &&
+                          active &&
+                          !school.pendingAlarmCommand
+                      ? school.cancelAlarm
+                      : null,
+                  child: const Text('Odwołaj alarm'),
                 ),
-                if (member.role == SchoolRole.teacher) ...[
-                  const SizedBox(height: 18),
-                  ActionButton(
-                    key: const Key('school-start-alarm-button'),
-                    label: 'Wyślij alarm testowy',
-                    icon: Icons.campaign_outlined,
-                    onPressed:
-                        school.canMutate &&
-                            school.canManageAlarms &&
-                            !active &&
-                            !school.pendingAlarmCommand
-                        ? _startAlarm
-                        : null,
+                if (!school.canManageAlarms)
+                  const Text(
+                    'Brak uprawnień do zarządzania alarmami lub stan nie został jeszcze pobrany z serwera.',
                   ),
-                  const SizedBox(height: 10),
-                  OutlinedButton(
-                    key: const Key('school-cancel-alarm-button'),
-                    onPressed:
-                        school.canMutate &&
-                            school.canManageAlarms &&
-                            active &&
-                            !school.pendingAlarmCommand
-                        ? school.cancelAlarm
-                        : null,
-                    child: const Text('Odwołaj alarm'),
+                if (school.pendingAlarmCommand) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Wynik ostatniej operacji wymaga sprawdzenia. Odśwież status lub świadomie ponów to samo żądanie.',
                   ),
-                  if (!school.canManageAlarms)
-                    const Text(
-                      'Brak uprawnień do zarządzania alarmami lub stan nie został jeszcze pobrany z serwera.',
-                    ),
-                  if (school.pendingAlarmCommand) ...[
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Wynik ostatniej operacji wymaga sprawdzenia. Odśwież status lub świadomie ponów to samo żądanie.',
-                    ),
-                    TextButton(
-                      key: const Key('retry-school-alarm-button'),
-                      onPressed: school.canMutate && school.canManageAlarms
-                          ? _retryAlarm
-                          : null,
-                      child: const Text('Ponów ostatnią operację'),
-                    ),
-                  ],
+                  TextButton(
+                    key: const Key('retry-school-alarm-button'),
+                    onPressed: school.canMutate && school.canManageAlarms
+                        ? _retryAlarm
+                        : null,
+                    child: const Text('Ponów ostatnią operację'),
+                  ),
                 ],
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  key: const Key('refresh-school-button'),
-                  onPressed: school.busy || school.refreshing
-                      ? null
-                      : school.refresh,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(
-                    school.refreshing ? 'Odświeżanie…' : 'Odśwież status',
-                  ),
-                ),
               ],
-            ),
+            ],
           ),
           const SizedBox(height: 18),
           SurfaceCard(

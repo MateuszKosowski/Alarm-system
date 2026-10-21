@@ -161,6 +161,7 @@ tbody tr:hover { background: #fafcfc; }
 .deletion-card { max-width: 900px; padding: 28px; }
 .deletion-description { margin: 12px 0 20px; color: var(--muted); }
 .deletion-details { display: grid; gap: 10px; margin: 0 0 22px; }
+.deletion-card h2 + .deletion-details { margin-top: 20px; }
 .deletion-details > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; }
 .deletion-details dt { color: var(--muted); }
 .deletion-details dd { margin: 0; overflow-wrap: anywhere; }

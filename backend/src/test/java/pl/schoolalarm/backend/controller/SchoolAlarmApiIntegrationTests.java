@@ -34,7 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "alarm.push-outbox.enabled=false",
         "alarm.school-alarms.start-capacity=2",
         "alarm.school-alarms.start-refill=1h",
-        "alarm.school-alarms.recent-limit=1"
+        "alarm.school-alarms.recent-limit=1",
+        "alarm.school-alarms.cancelled-display-ttl=7m"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -228,6 +229,33 @@ class SchoolAlarmApiIntegrationTests {
         }
         mvc.perform(get("/api/alarms/status").header("Authorization", teacher.authorization()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.alarms.length()").value(2));
+    }
+
+    @Test
+    void statusPublishesConfiguredDisplayTimeoutWithoutRemovingAnOlderCancellation() throws Exception {
+        Installation teacher = installation(school, true, true);
+        Installation student = installation(school, false, true);
+        UUID alarmId = uuid(start(teacher, UUID.randomUUID()), "alarmId");
+        UUID cancellationEvent = uuid(cancel(teacher, alarmId, UUID.randomUUID()), "eventId");
+        jdbc.update("""
+                UPDATE alarm_history SET started_at = clock_timestamp() - INTERVAL '9 minutes',
+                    cancelled_at = clock_timestamp() - INTERVAL '8 minutes' WHERE id = ?
+                """, alarmId);
+        int outboxBefore = jdbc.queryForObject("SELECT count(*) FROM notification_outbox", Integer.class);
+
+        for (Installation actor : new Installation[]{teacher, student}) {
+            mvc.perform(get("/api/alarms/status").header("Authorization", actor.authorization()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.cancelledDisplaySeconds").value(420))
+                    .andExpect(jsonPath("$.alarms[0].alarmId").value(alarmId.toString()))
+                    .andExpect(jsonPath("$.alarms[0].status").value("CANCELLED"))
+                    .andExpect(jsonPath("$.alarms[0].eventId").value(cancellationEvent.toString()))
+                    .andExpect(jsonPath("$.alarms[0].cancelledAt").isNotEmpty());
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_outbox", Integer.class))
+                .isEqualTo(outboxBefore);
+        assertThat(jdbc.queryForObject("SELECT revision FROM alarm_history WHERE id = ?", Integer.class, alarmId))
+                .isEqualTo(2);
     }
 
     @Test

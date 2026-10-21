@@ -99,8 +99,10 @@ class AdminJoinCodeDeletionIntegrationTests {
     }
 
     @Test
-    void previewEscapesSchoolNameShowsOneCodeAndLinksFromAllRelevantViews() throws Exception {
+    void previewEscapesSchoolNameShowsInvitationDetailsAndLinksFromAllRelevantViews() throws Exception {
         Fixture fixture = fixture("<script>alert(42)</script>");
+        jdbc.update("UPDATE school_join_codes SET created_at = TIMESTAMPTZ '2026-10-20 18:12:54Z' WHERE id = ?",
+                fixture.codeId());
         MockHttpSession admin = administrator();
         String path = deletePath(fixture.codeId());
 
@@ -113,14 +115,15 @@ class AdminJoinCodeDeletionIntegrationTests {
                     assertThat(preview.id()).isEqualTo(fixture.codeId());
                     assertThat(preview.schoolName()).isEqualTo(fixture.name());
                     assertThat(preview.confirmation()).isEqualTo("USUŃ");
-                    assertThat(preview.counts()).singleElement().satisfies(row -> {
-                        assertThat(row.label()).isEqualTo("Kody dołączenia");
-                        assertThat(row.count()).isEqualTo(1);
-                    });
+                    assertThat(preview.counts()).isEmpty();
+                    assertThat(preview.roleName()).isEqualTo("Uczeń");
+                    assertThat(preview.createdAt()).isEqualTo("20.10.2026 20:12:54");
                     assertThat(result.getResponse().getContentAsString())
                             .contains("name=\"_csrf\"", "name=\"confirmation\"", "action=\"" + path + "\"")
+                            .contains("<dt>Rola</dt><dd>Uczeń</dd>", "<dt>Utworzono</dt><dd>20.10.2026 20:12:54</dd>")
                             .doesNotContain(fixture.code(), fixture.studentToken(), fixture.teacherToken(),
-                                    fixture.name(), "data-admin-refresh");
+                                    fixture.name(), "data-admin-refresh", "confirmation-value", "deletion-counts",
+                                    "Usuniesz tylko wybrane zaproszenie.", "Kod QR: Uczeń");
                 });
         for (String view : new String[]{"/admin/join-codes", "/admin/join-codes/" + fixture.codeId(),
                 "/admin/records/school_join_codes"}) {

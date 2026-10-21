@@ -20,7 +20,10 @@ w repozytorium; wymagają wdrożenia tej wersji backendu i instalacji nowego APK
    Rozpoczęcie wymaga potwierdzenia, ponieważ może uruchomić dźwięk i wibracje
    na wszystkich dołączonych telefonach szkoły.
 8. Uczeń widzi **Brak alarmu**, **Alarm testowy** albo **Alarm odwołany**.
-   Wygaśnięcie jest odróżniane od odwołania. Bez sieci stan jest ostatnim znanym stanem.
+   Po czasie `SCHOOL_ALARM_CANCELLED_DISPLAY_TTL` od odwołania kafelek wraca do
+   **Brak alarmu**. Zmienia się tylko prezentacja; historia i synchronizacja odwołania
+   pozostają zachowane. Wygaśnięcie aktywnego alarmu również przywraca **Brak alarmu**.
+   Bez sieci widok korzysta z ostatniego znanego stanu i zapamiętanego czasu prezentacji.
 9. Opuszczenie szkoły zachowuje potwierdzenie po pięciu sekundach. Serwer unieważnia
    token API i wyłącza trasy. Przy braku internetu aplikacja wyłącza lokalny odbiór
    i zachowuje chronione dane potrzebne do dokończenia operacji.
@@ -47,6 +50,7 @@ Widgety i iOS nie należą do tej zmiany. Szkolny przycisk dotyczy jednoznacznie
 | `SCHOOL_ALARM_TTL` | `10m` | Ważność szkolnego alarmu testowego. |
 | `SCHOOL_ALARM_DELIVERY_TTL` | `120s` | Ważność wiadomości rozpoczęcia. |
 | `SCHOOL_ALARM_CANCEL_DELIVERY_TTL` | `120s` | Osobna ważność odwołania. |
+| `SCHOOL_ALARM_CANCELLED_DISPLAY_TTL` | `30m` | Czas wyświetlania „Alarm odwołany”, liczony od `cancelledAt`; pełne sekundy od `1s` do `7d`. Po tym czasie kafelek pokazuje „Brak alarmu”. |
 | `SCHOOL_ALARM_RECENT_LIMIT` | `20` | Liczba ostatnich zamkniętych alarmów; świeże odwołania potrzebne do synchronizacji nie są obcinane tym limitem. |
 | `SCHOOL_ALARM_START_CAPACITY` / `START_REFILL` | `3` / `1m` | Pojemność puli rozpoczęć oraz czas odnowienia jednej jednostki. |
 | `SCHOOL_ALARM_CANCEL_CAPACITY` / `CANCEL_REFILL` | `6` / `10s` | Oddzielna pula odwołań i czas odnowienia jednej jednostki. |
@@ -113,7 +117,7 @@ Serwer rozstrzyga szkołę i rolę według tokenu; klient nie podaje odbiorców.
 | `DELETE /api/devices/me/push-endpoint` | Wyłączenie samej trasy, bez opuszczenia szkoły. |
 | `POST /api/devices/me/push-tests` | Próba wyłącznie na własny telefon. |
 | `GET /api/devices/me/push-tests/{eventId}` | Wynik własnej wysyłki testowej. |
-| `GET /api/alarms/status` | Aktualne i ostatnie zamknięte alarmy szkoły, czas serwera, uprawnienie do komend. |
+| `GET /api/alarms/status` | Aktualne i ostatnie zamknięte alarmy szkoły, czas serwera, uprawnienie do komend oraz `cancelledDisplaySeconds` z konfiguracji backendu. |
 | `POST /api/alarms/test` | Nauczyciel tworzy szkolny alarm testowy, body `{requestId}`. |
 | `POST /api/alarms/{alarmId}/cancel` | Nauczyciel odwołuje alarm swojej szkoły, body `{requestId}`. |
 | `GET /api/alarms/commands/{requestId}` | Odczyt wyniku własnej komendy po utracie odpowiedzi, bez ponowienia wysyłki. |
@@ -122,6 +126,15 @@ Serwer rozstrzyga szkołę i rolę według tokenu; klient nie podaje odbiorców.
 W jednej szkole może trwać jeden szkolny alarm testowy. Inny START podczas jego
 trwania zwraca `409 ALARM_ALREADY_ACTIVE`. Odwołanie wymaga roli nauczyciela
 tej samej szkoły. W tej wersji wygasłego alarmu testowego nie można odwołać.
+
+Odpowiedź statusu zawiera `serverTime`, `alarms`, `canManageAlarms` i całkowite
+`cancelledDisplaySeconds` (domyślnie `1800`). Aplikacja wylicza koniec prezentacji
+odwołania jako `cancelledAt + cancelledDisplaySeconds`, korzystając z czasu serwera.
+Po osiągnięciu tej granicy pokazuje **Brak alarmu**, także gdy widok pozostaje otwarty.
+Nie zmienia to `CANCELLED` w historii i nie usuwa rekordów synchronizacji: starsze
+odwołanie nadal chroni przed ponownym uruchomieniem opóźnionego START.
+W Render zmień tę wartość w **Environment**; lokalnie w `.env` i odtwórz kontener
+backendu, aby wczytał konfigurację. Nie wymaga to nowej migracji bazy.
 
 `202` potwierdza zapis operacji. `ACCEPTED` potwierdza przyjęcie wysyłki przez Pushy.
 `RECEIVED` pochodzi z odbiornika, a `POSTED` potwierdza przekazanie powiadomienia

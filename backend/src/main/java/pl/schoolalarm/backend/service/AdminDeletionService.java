@@ -14,7 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import pl.schoolalarm.backend.config.AdminDisplayProperties;
 import pl.schoolalarm.backend.dto.AdminDeletionPreview;
-import pl.schoolalarm.backend.dto.AdminDeletionPreview.DeletionCount;
 import pl.schoolalarm.backend.model.PushOutboxChanged;
 import pl.schoolalarm.backend.model.PushBindingChanged;
 import pl.schoolalarm.backend.repository.AdminDeletionRepository;
@@ -40,14 +39,15 @@ public class AdminDeletionService {
     public AdminDeletionPreview schoolPreview(UUID id) {
         String name = school(id, false);
         return new AdminDeletionPreview("school", id, name, name, name, repository.schoolCounts(id),
-                "/admin/schools", "/admin/schools/" + id + "/delete");
+                "/admin/schools", "/admin/schools/" + id + "/delete", null, null);
     }
 
     @Transactional(readOnly = true)
     public AdminDeletionPreview devicePreview(UUID id) {
         Installation device = device(id, false);
         return new AdminDeletionPreview("device", id, id.toString(), device.schoolName(), id.toString(),
-                repository.deviceCounts(device), "/admin/records/devices", "/admin/devices/" + id + "/delete");
+                repository.deviceCounts(device), "/admin/records/devices", "/admin/devices/" + id + "/delete",
+                null, null);
     }
 
     @Transactional(readOnly = true)
@@ -58,10 +58,9 @@ public class AdminDeletionService {
             case "TEACHER" -> "Nauczyciel";
             default -> invitation.roleCode();
         };
-        String label = "Kod QR: " + role + " · utworzono " + dateFormat.format(invitation.createdAt());
-        return new AdminDeletionPreview("join-code", id, label, invitation.schoolName(), "USUŃ",
-                List.of(new DeletionCount("Kody dołączenia", 1)), "/admin/join-codes",
-                "/admin/join-codes/" + id + "/delete");
+        return new AdminDeletionPreview("join-code", id, "Kod QR", invitation.schoolName(), "USUŃ",
+                List.of(), "/admin/join-codes", "/admin/join-codes/" + id + "/delete",
+                role, dateFormat.format(invitation.createdAt()));
     }
 
     @Transactional

@@ -13,21 +13,22 @@
                 <div>
                     <p class="eyebrow">Usuwanie danych</p>
                     <h1 th:text="${deletion.kind == 'school' ? 'Usuń szkołę' : (deletion.kind == 'join-code' ? 'Usuń kod dołączenia' : 'Usuń device')}">Usuń dane</h1>
-                    <p class="page-description" th:text="${deletion.label}">Wybrany rekord</p>
+                    <p class="page-description" th:if="${deletion.kind != 'join-code'}" th:text="${deletion.label}">Wybrany rekord</p>
                 </div>
             </div>
             <div class="notice notice-error" role="alert" th:if="${error}" th:text="${error}"></div>
             <section class="card deletion-card" aria-labelledby="deletion-heading">
                 <div>
-                    <h2 id="deletion-heading">Sprawdź zakres usunięcia</h2>
+                    <h2 id="deletion-heading">Sprawdź dane</h2>
                     <p class="deletion-description" th:if="${deletion.kind == 'school'}">Usuniesz szkołę i wszystkie należące do niej dane, w tym urządzenia, zaproszenia, alarmy i historię wysyłek. Tej operacji nie można cofnąć.</p>
                     <p class="deletion-description" th:if="${deletion.kind == 'device'}">Usuniesz wybrany device oraz jego dostęp, trasy powiadomień i powiązane dane. Historia alarmów szkoły pozostanie. Tej operacji nie można cofnąć.</p>
-                    <p class="deletion-description" th:if="${deletion.kind == 'join-code'}">Usuniesz tylko wybrane zaproszenie. Zapisany lub wydrukowany kod QR oraz odpowiadający mu kod dołączenia przestaną umożliwiać nowe dołączenia. Tej operacji nie można cofnąć.</p>
                     <dl class="deletion-details">
                         <div><dt th:text="${deletion.kind == 'device' ? 'Device ID' : 'Identyfikator'}">Identyfikator</dt><dd class="cell-mono" th:text="${deletion.id}">UUID</dd></div>
                         <div th:if="${deletion.kind == 'device' or deletion.kind == 'join-code'}"><dt>Szkoła</dt><dd th:text="${deletion.schoolName}">Szkoła</dd></div>
+                        <div th:if="${deletion.kind == 'join-code'}"><dt>Rola</dt><dd th:text="${deletion.roleName}">Uczeń</dd></div>
+                        <div th:if="${deletion.kind == 'join-code'}"><dt>Utworzono</dt><dd th:text="${deletion.createdAt}">Data utworzenia</dd></div>
                     </dl>
-                    <ul class="deletion-counts" aria-label="Dane objęte usunięciem">
+                    <ul class="deletion-counts" th:if="${!#lists.isEmpty(deletion.counts)}" aria-label="Dane objęte usunięciem">
                         <li th:each="item : ${deletion.counts}"><span th:text="${item.label}">Rodzaj danych</span><strong th:text="${item.count}">0</strong></li>
                     </ul>
                     <div class="notice notice-info deletion-phone-note" th:if="${deletion.kind != 'join-code'}">
@@ -41,8 +42,9 @@
                 </div>
                 <form class="deletion-form" th:action="@{${deletion.actionPath}}" method="post">
                     <div class="field">
-                        <label for="delete-confirmation" th:text="${deletion.kind == 'school' ? 'Aby potwierdzić, przepisz pełną nazwę szkoły' : (deletion.kind == 'join-code' ? 'Aby potwierdzić, wpisz słowo USUŃ' : 'Aby potwierdzić, przepisz Device ID')}">Potwierdzenie</label>
-                        <code class="confirmation-value" th:text="${deletion.confirmation}">Wymagane potwierdzenie</code>
+                        <label for="delete-confirmation" th:if="${deletion.kind == 'join-code'}">Aby potwierdzić, wpisz słowo <strong>USUŃ</strong></label>
+                        <label for="delete-confirmation" th:if="${deletion.kind != 'join-code'}" th:text="${deletion.kind == 'school' ? 'Aby potwierdzić, przepisz pełną nazwę szkoły' : 'Aby potwierdzić, przepisz Device ID'}">Potwierdzenie</label>
+                        <code class="confirmation-value" th:if="${deletion.kind != 'join-code'}" th:text="${deletion.confirmation}">Wymagane potwierdzenie</code>
                         <input id="delete-confirmation" name="confirmation" type="text" required maxlength="255" autocomplete="off" spellcheck="false" aria-describedby="confirmation-help">
                         <p class="field-help" id="confirmation-help" th:text="${deletion.kind == 'join-code' ? 'Sprawdzamy dokładną zgodność wpisanego tekstu. Usunięte zostanie tylko to zaproszenie.' : 'Sprawdzamy dokładną zgodność wpisanego tekstu. Ostateczny zakres obejmie wszystkie powiązane dane istniejące w chwili usunięcia.'}">Sprawdzamy dokładną zgodność wpisanego tekstu.</p>
                     </div>

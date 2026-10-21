@@ -14,9 +14,11 @@ import '../service/session_store.dart';
 
 /// Coordinates durable commands. A timed out mutation retains its request ID.
 class ConnectedSchoolController extends ChangeNotifier {
-  ConnectedSchoolController(this.api, this.store);
+  ConnectedSchoolController(this.api, this.store, {DateTime Function()? now})
+    : _now = now ?? DateTime.now;
   final SchoolApi api;
   final SessionStore store;
+  final DateTime Function() _now;
   Map<String, dynamic> _session = {};
   bool initialized = false;
   bool busy = false;
@@ -36,6 +38,8 @@ class ConnectedSchoolController extends ChangeNotifier {
   DateTime? lastSyncedAt;
   DateTime? retryAt;
   Duration _clockOffset = Duration.zero;
+  Duration? _cancelledDisplayDuration;
+  Timer? _alarmPresentationTimer;
   bool _disposed = false;
   bool _syncingPush = false;
   PushStatus? _latestPushStatus;
@@ -61,13 +65,20 @@ class ConnectedSchoolController extends ChangeNotifier {
       (retryAt == null || !DateTime.now().isBefore(retryAt!));
   String? get deviceId => _session['deviceId'] as String?;
   String? get schoolId => _session['schoolId'] as String?;
-  DateTime get serverNow => DateTime.now().toUtc().add(_clockOffset);
+  DateTime get serverNow => _now().toUtc().add(_clockOffset);
   SchoolAlarm? get currentAlarm {
+    final now = serverNow;
     final active = alarms.where(
-      (value) => value.status == 'ACTIVE' && value.expiresAt.isAfter(serverNow),
+      (value) => value.status == 'ACTIVE' && value.expiresAt.isAfter(now),
     );
     if (active.isNotEmpty) return active.first;
-    return alarms.isEmpty ? null : alarms.first;
+    if (alarms.isEmpty) return null;
+    final latest = alarms.first;
+    if (latest.status != 'CANCELLED') return null;
+    final deadline = _cancelledDisplayDeadline(latest);
+    // Older servers have no display policy. Keep their cancellation visible
+    // rather than inventing a timeout that disagrees with the server.
+    return deadline == null || deadline.isAfter(now) ? latest : null;
   }
 
   bool get alarmActive =>
@@ -76,6 +87,44 @@ class ConnectedSchoolController extends ChangeNotifier {
 
   void _notify() {
     if (!_disposed) notifyListeners();
+  }
+
+  DateTime? _cancelledDisplayDeadline(SchoolAlarm alarm) {
+    final duration = _cancelledDisplayDuration;
+    final cancelledAt = alarm.cancelledAt;
+    return duration == null || cancelledAt == null
+        ? null
+        : cancelledAt.add(duration);
+  }
+
+  void _rearmAlarmPresentationTimer() {
+    _alarmPresentationTimer?.cancel();
+    _alarmPresentationTimer = null;
+    if (_disposed || !hasSession || pendingLeave) return;
+    final visible = currentAlarm;
+    if (visible == null) return;
+    final deadline = visible.status == 'ACTIVE'
+        ? visible.expiresAt
+        : _cancelledDisplayDeadline(visible);
+    if (deadline == null) return;
+    final remaining = deadline.difference(serverNow);
+    if (remaining <= Duration.zero) return;
+    final generation = _sessionGeneration;
+    _alarmPresentationTimer = Timer(remaining, () {
+      _alarmPresentationTimer = null;
+      if (_disposed || generation != _sessionGeneration || pendingLeave) return;
+      // This changes presentation only. Keep cancellation revisions in durable
+      // state and in the native receiver so a delayed ACTIVE cannot revive it.
+      _rearmAlarmPresentationTimer();
+      _notify();
+    });
+  }
+
+  static Duration _parseCancelledDisplayDuration(Object? value) {
+    if (value is! int || value < 1 || value > 7 * 24 * 60 * 60) {
+      throw const FormatException('Invalid cancelled alarm display duration.');
+    }
+    return Duration(seconds: value);
   }
 
   String get _token => _session['apiToken'] as String;
@@ -157,6 +206,16 @@ class ConnectedSchoolController extends ChangeNotifier {
           );
         }
         _session = restored;
+        if (_session.containsKey('cancelledDisplaySeconds')) {
+          _cancelledDisplayDuration = _parseCancelledDisplayDuration(
+            _session['cancelledDisplaySeconds'],
+          );
+        }
+        if (_session.containsKey('serverClockOffsetMicroseconds')) {
+          final offset = _session['serverClockOffsetMicroseconds'];
+          if (offset is! int) throw const FormatException();
+          _clockOffset = Duration(microseconds: offset);
+        }
         if (hasSession &&
             (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(_token) ||
                 deviceId == null ||
@@ -180,7 +239,9 @@ class ConnectedSchoolController extends ChangeNotifier {
                 ),
               )
               .toList();
+          alarms.sort((a, b) => b.startedAt.compareTo(a.startedAt));
         }
+        _rearmAlarmPresentationTimer();
         if (hasSession && !pendingLeave) {
           await _nativeMembership();
           // Resume native proof routing only after a current SDK snapshot confirms
@@ -407,9 +468,10 @@ class ConnectedSchoolController extends ChangeNotifier {
     final snapshot = await _request('GET', '/api/alarms/status');
     if (generation != _sessionGeneration || pendingLeave) return;
     final time = DateTime.parse(snapshot['serverTime'] as String).toUtc();
-    _clockOffset = time.difference(DateTime.now().toUtc());
-    await _nativeMembership(serverTime: time);
-    if (generation != _sessionGeneration || pendingLeave) return;
+    final cancelledDisplayDuration =
+        snapshot.containsKey('cancelledDisplaySeconds')
+        ? _parseCancelledDisplayDuration(snapshot['cancelledDisplaySeconds'])
+        : _cancelledDisplayDuration;
     final parsed = (snapshot['alarms'] as List)
         .map(
           (value) =>
@@ -419,6 +481,10 @@ class ConnectedSchoolController extends ChangeNotifier {
     if (parsed.any((alarm) => alarm.schoolId != schoolId)) {
       throw const FormatException();
     }
+    _clockOffset = time.difference(_now().toUtc());
+    _cancelledDisplayDuration = cancelledDisplayDuration;
+    await _nativeMembership(serverTime: time);
+    if (generation != _sessionGeneration || pendingLeave) return;
     // A delayed HTTP response cannot roll back a newer state already observed here.
     final existing = {for (final alarm in alarms) alarm.id: alarm};
     final merged = <SchoolAlarm>[];
@@ -435,8 +501,14 @@ class ConnectedSchoolController extends ChangeNotifier {
     );
     merged.sort((a, b) => b.startedAt.compareTo(a.startedAt));
     alarms = merged;
+    _rearmAlarmPresentationTimer();
     canManageAlarms = snapshot['canManageAlarms'] == true;
     _session['alarms'] = alarms.map((alarm) => alarm.toJson()).toList();
+    if (_cancelledDisplayDuration != null) {
+      _session['cancelledDisplaySeconds'] =
+          _cancelledDisplayDuration!.inSeconds;
+    }
+    _session['serverClockOffsetMicroseconds'] = _clockOffset.inMicroseconds;
     _session['lastSyncedAt'] = time.toIso8601String();
     await _save();
     for (final alarm in alarms) {
@@ -472,7 +544,11 @@ class ConnectedSchoolController extends ChangeNotifier {
     _syncingPush = true;
     final generation = _sessionGeneration;
     try {
-      _mergeNativeAlarms(status);
+      if (_mergeNativeAlarms(status)) {
+        _session['alarms'] = alarms.map((alarm) => alarm.toJson()).toList();
+        await _save();
+        if (generation != _sessionGeneration || pendingLeave) return;
+      }
       if (status.enabled && status.registered && status.deviceToken != null) {
         await _syncPushRegistration(status, generation);
       } else if (!status.enabled) {
@@ -741,7 +817,7 @@ class ConnectedSchoolController extends ChangeNotifier {
     }
   }
 
-  void _mergeNativeAlarms(PushStatus status) {
+  bool _mergeNativeAlarms(PushStatus status) {
     final current = {for (final alarm in alarms) alarm.id: alarm};
     var changed = false;
     for (final value in status.schoolAlarms) {
@@ -750,7 +826,15 @@ class ConnectedSchoolController extends ChangeNotifier {
         if (alarm.schoolId != schoolId) continue;
         final before = current[alarm.id];
         if (before == null || alarm.revision > before.revision) {
-          current[alarm.id] = alarm;
+          current[alarm.id] = before == null
+              ? alarm
+              : SchoolAlarm.fromJson({
+                  ...alarm.toJson(),
+                  'startedAt': before.startedAt.toUtc().toIso8601String(),
+                  if (alarm.status == 'CANCELLED') 'message': before.message,
+                  'triggeredByName':
+                      alarm.triggeredByName ?? before.triggeredByName,
+                });
           changed = true;
         }
       } catch (_) {
@@ -761,6 +845,8 @@ class ConnectedSchoolController extends ChangeNotifier {
       alarms = current.values.toList()
         ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     }
+    _rearmAlarmPresentationTimer();
+    return changed;
   }
 
   Future<void> pollTest() async {
@@ -888,6 +974,7 @@ class ConnectedSchoolController extends ChangeNotifier {
         _session = before;
         rethrow;
       }
+      _rearmAlarmPresentationTimer();
       ++_sessionGeneration;
       await store.clearMembership();
       await _finishLeave();
@@ -919,6 +1006,9 @@ class ConnectedSchoolController extends ChangeNotifier {
     membership = null;
     invitation = null;
     alarms = [];
+    _alarmPresentationTimer?.cancel();
+    _alarmPresentationTimer = null;
+    _cancelledDisplayDuration = null;
     canManageAlarms = false;
     pushLinked = false;
     _pushRetryAt = null;
@@ -960,6 +1050,8 @@ class ConnectedSchoolController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _alarmPresentationTimer?.cancel();
+    _alarmPresentationTimer = null;
     ++_sessionGeneration;
     super.dispose();
   }

@@ -12,6 +12,7 @@ public class SchoolAlarmProperties {
     private Duration alarmTtl = Duration.ofMinutes(10);
     private Duration deliveryTtl = Duration.ofSeconds(120);
     private Duration cancelDeliveryTtl = Duration.ofSeconds(120);
+    private Duration cancelledDisplayTtl = Duration.ofMinutes(30);
     private int recentLimit = 20;
     private int startCapacity = 3;
     private Duration startRefill = Duration.ofMinutes(1);
@@ -25,6 +26,8 @@ public class SchoolAlarmProperties {
     public void setDeliveryTtl(Duration value) { deliveryTtl = value; }
     public Duration getCancelDeliveryTtl() { return cancelDeliveryTtl; }
     public void setCancelDeliveryTtl(Duration value) { cancelDeliveryTtl = value; }
+    public Duration getCancelledDisplayTtl() { return cancelledDisplayTtl; }
+    public void setCancelledDisplayTtl(Duration value) { cancelledDisplayTtl = value; }
     public int getRecentLimit() { return recentLimit; }
     public void setRecentLimit(int value) { recentLimit = value; }
     public int getStartCapacity() { return startCapacity; }
@@ -43,6 +46,7 @@ public class SchoolAlarmProperties {
         duration(alarmTtl, Duration.ofSeconds(1), Duration.ofHours(24), "SCHOOL_ALARM_TTL");
         duration(deliveryTtl, Duration.ofSeconds(1), Duration.ofSeconds(300), "SCHOOL_ALARM_DELIVERY_TTL");
         duration(cancelDeliveryTtl, Duration.ofSeconds(1), Duration.ofSeconds(300), "SCHOOL_ALARM_CANCEL_DELIVERY_TTL");
+        duration(cancelledDisplayTtl, Duration.ofSeconds(1), Duration.ofDays(7), "SCHOOL_ALARM_CANCELLED_DISPLAY_TTL");
         duration(startRefill, Duration.ofSeconds(1), Duration.ofDays(1), "SCHOOL_ALARM_START_REFILL");
         duration(cancelRefill, Duration.ofSeconds(1), Duration.ofDays(1), "SCHOOL_ALARM_CANCEL_REFILL");
         if (recentLimit < 1 || recentLimit > 100 || startCapacity < 1 || startCapacity > 100

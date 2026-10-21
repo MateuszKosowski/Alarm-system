@@ -46,7 +46,7 @@ public class SchoolAlarmService {
                 + pushyProperties.getClockSkewSeconds());
         return new SchoolAlarmStatusResponse(now,
                 alarms.status(device.schoolId(), now, tombstonesSince, properties.getRecentLimit()),
-                "TEACHER".equals(device.roleCode()));
+                "TEACHER".equals(device.roleCode()), Math.toIntExact(properties.getCancelledDisplayTtl().toSeconds()));
     }
 
     @Transactional(readOnly = true)
