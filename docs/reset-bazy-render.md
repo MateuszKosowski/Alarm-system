@@ -15,23 +15,31 @@ Telefony utracą dotychczasowy dostęp. Po kolejnym sprawdzeniu sesji przez
 aktualną aplikację wrócą do ekranu dołączania. Trzeba ponownie utworzyć szkołę,
 wygenerować QR i dołączyć. Reset bazy nie usuwa urządzeń z panelu dostawcy Pushy.
 
-## Najpierw ustal wersję migracji
+## Uporządkowany zestaw migracji
 
-**Samo wyczyszczenie bazy nie scala plików migracji.** Obecny backend ma
-`V1`–`V15`; po uruchomieniu na pustej bazie Flyway ponownie wykona wszystkie
-15 migracji i utworzy swoją historię. To prawidłowe zachowanie obecnego kodu.
+Obecny kod zastępuje dawną historię `V1`–`V15` dwoma plikami:
 
-Jeśli celem jest zastąpienie historii jednym nowym `V1`, trzeba najpierw
-przygotować i przetestować taki zestaw w kodzie, a następnie skoordynować reset
-wszystkich baz korzystających z tej historii oraz wdrożenie nowego artefaktu.
-Nie uruchamiaj zmienionego `V1` przeciw istniejącej bazie: Flyway porównuje
-zapisane sumy kontrolne. Nie usuwaj też wyłącznie `flyway_schema_history`,
-pozostawiając tabele aplikacji. [Wersjonowane migracje Flyway](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/versioned-migrations).
+- `V1__create_schema.sql` tworzy 19 tabel aplikacji od razu w docelowej postaci,
+  z kolumnami, ograniczeniami i indeksami;
+- `V2__seed_dictionaries.sql` zapisuje role, platformy, dostawcę Pushy i kategorię
+  alarmu testowego.
 
-Alternatywa bez kasowania działających baz to przygotowanie zbiorczej migracji
-`B15__initial_state.sql`: nowe środowiska zaczynają od niej, istniejące
-kontynuują swoją historię. Stare `V1`–`V15` pozostają wtedy w repozytorium.
-Takiej migracji obecnie nie dodano. [Migracje bazowe Flyway](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/baseline-migrations).
+Flyway utworzy dodatkowo swoją tabelę historii i zapisze w niej **dwie migracje**.
+Nie jest to aktualizacja zachowująca dane dawnych baz. **Przed uruchomieniem tej
+wersji trzeba zresetować wszystkie używane bazy testowe ze starą historią**, w tym
+lokalne bazy Compose, bazy testów integracyjnych oraz Render.
+
+Backend ma pozostać zatrzymany od resetu do uruchomienia obrazu z tym zestawem.
+Nie wznawiaj starego obrazu: odtworzyłby usuniętą historię `V1`–`V15`.
+Nie uruchamiaj nowego `V1` przeciw istniejącej bazie: Flyway porównuje zapisane
+sumy kontrolne. Nie usuwaj wyłącznie `flyway_schema_history`, pozostawiając tabele,
+i nie używaj `repair` ani automatycznego baseline do omijania niezgodności.
+[Wersjonowane migracje Flyway](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/versioned-migrations).
+
+Kopia starej bazy służy do powrotu do odpowiadającej jej starej wersji backendu;
+jej przywrócenie nie przygotowuje bazy do nowego zestawu. Po przejściu na wdrożenie
+z danymi przeznaczonymi do zachowania kolejne zmiany będą nowymi migracjami,
+bez edycji zastosowanych plików początkowych.
 
 ## 1. Zatrzymaj backend
 
@@ -159,12 +167,15 @@ Remove-Item Env:PGSSLMODE
 
 ## 4. Odtwórz aplikację
 
-1. Wznów backend (**Resume Service**) i uruchom uzgodnioną wersję wdrożenia.
+1. Upewnij się, że wdrażany commit zawiera wyłącznie `V1__create_schema.sql`
+   i `V2__seed_dictionaries.sql` w katalogu migracji. Nie wznawiaj starego obrazu.
+   Wznów backend (**Resume Service**) i uruchom wdrożenie tego commita.
    Po resecie istniejącej usługi PostgreSQL nie zmieniaj `DB_URL`, `DB_USERNAME`
    ani `DB_PASSWORD`.
-2. W logach sprawdź zakończenie Flyway i start aplikacji. Obecny kod odtworzy
-   `V1`–`V15`, słowniki i kategorię alarmu testowego; nie tworzy szkół ani
-   użytkowników testowych.
+2. W logach sprawdź zakończenie Flyway i start aplikacji: powinny zostać wykonane
+   **dwie migracje**, z końcową wersją **2**. Powstanie 19 tabel aplikacji oraz
+   `flyway_schema_history`, a także słowniki i kategoria alarmu testowego.
+   Backend nie tworzy szkół ani użytkowników testowych.
 3. Zaloguj się dotychczasowym `APP_USER` i `APP_PASSWORD` z Environment.
    Konfiguracja 2FA była w bazie, więc przejdź ponowne dodanie Authenticatora.
 4. Utwórz szkołę, nowe zaproszenia i dołącz telefonami. Stare QR i tokeny API

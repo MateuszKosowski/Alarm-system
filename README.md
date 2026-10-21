@@ -36,9 +36,12 @@ po alarm nauczyciela i jego odbiór opisuje
 [szczegółowy model produkcyjny](docs/docelowy-przeplyw-systemu.md).
 Dokument rozróżnia działające elementy od planowanych rozszerzeń.
 
-Pełne wyczyszczenie testowej bazy Render, wraz z tabelami i historią Flyway,
-opisuje [instrukcja resetu bazy](docs/reset-bazy-render.md). Reset nie scala plików
-migracji; zmianę ich historii trzeba skoordynować z zatrzymaniem i wdrożeniem backendu.
+Historia migracji została uporządkowana do dwóch plików: `V1__create_schema.sql`
+tworzy docelowy schemat, a `V2__seed_dictionaries.sql` zapisuje słowniki.
+**Ta wersja wymaga pustej bazy.** Przed jej uruchomieniem trzeba zatrzymać backend
+i zresetować każdą używaną bazę testową ze starą historią `V1`–`V15`, także na Renderze.
+Pełne wyczyszczenie wraz z tabelami i historią Flyway opisuje
+[instrukcja resetu bazy](docs/reset-bazy-render.md).
 
 Pierwszy etap mobilny obejmuje Androida. Kolejność dalszych prac:
 [plan Androida](docs/plan-android.md).
@@ -228,9 +231,17 @@ Przy konflikcie portów zmień odpowiedni port w `.env` i ponownie uruchom Compo
 **`docker compose down -v` usuwa wolumen i wszystkie dane bazy.**
 Używaj go wyłącznie do świadomego wyzerowania zbędnej bazy lokalnej.
 
-Podczas pracy wyłącznie na lokalnej bazie testowej zmiany schematu wprowadzamy
-do migracji tworzącej daną tabelę. Po zmianie wykonanej wcześniej migracji odtwarzamy
-bazę od początku, aby Flyway zastosował spójny zestaw plików:
+Aktualny zestaw początkowy to:
+
+- `V1__create_schema.sql` — 19 tabel aplikacji, końcowe kolumny, ograniczenia i indeksy;
+- `V2__seed_dictionaries.sql` — role, platformy, dostawca Pushy i kategoria alarmu testowego.
+
+Flyway tworzy ponadto własną tabelę `flyway_schema_history`. Nowa baza nie zawiera
+szkół, urządzeń ani konfiguracji Authenticatora.
+
+W obecnym etapie z bazami testowymi, których dane można usunąć, zmiany schematu
+wprowadzamy do migracji początkowej. Po zmianie wykonanej wcześniej migracji
+odtwarzamy wszystkie używane bazy od początku. Lokalną bazę Compose resetujemy tak:
 
 ```powershell
 docker compose down -v
@@ -239,8 +250,10 @@ docker compose up --build -d --wait
 
 Reset usuwa szkoły, kody i konfigurację Authenticatora z bazy; logowanie wymaga ponownego
 skonfigurowania 2FA. Plik `.env` pozostaje konfiguracją aplikacji.
-Przed przejściem na bazę z danymi, które mają być zachowane, nowe zmiany schematu
-będą dodawane jako kolejne migracje.
+Testowe środowisko Render wymaga osobnego [resetu schematu](docs/reset-bazy-render.md)
+przy zatrzymanym backendzie. Nie uruchamiaj obecnych migracji przeciw bazie ze starą
+historią i nie używaj `repair`, aby ukryć niezgodność. Gdy zaczniemy zachowywać dane
+wdrożenia, zestaw początkowy pozostanie niezmienny, a kolejne zmiany dostaną nowe wersje migracji.
 
 ## Odzyskanie dostępu po utracie Authenticatora
 

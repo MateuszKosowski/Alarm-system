@@ -1,6 +1,6 @@
 # Integracja aplikacji Android z serwerem
 
-Stan kodu: **20.10.2026**. Publiczna konfiguracja telefonu wskazuje
+Stan kodu: **21.10.2026**. Publiczna konfiguracja telefonu wskazuje
 `https://school-alarm-backend.onrender.com`. Zmiany opisane poniżej są przygotowane
 w repozytorium; wymagają wdrożenia tej wersji backendu i instalacji nowego APK.
 
@@ -35,15 +35,18 @@ Widgety i iOS nie należą do tej zmiany. Szkolny przycisk dotyczy jednoznacznie
 
 1. Przed aktualizacją wyeksportuj bazę i zachowaj odpowiadający jej
    `ADMIN_MFA_ENCRYPTION_KEY` w bezpiecznym miejscu. Nie wklejaj sekretów do czatu.
-2. Wdróż wersję backendu zawierającą migracje **V12 i V13**. Flyway stosuje je
-   przy starcie. Nie zmieniaj zastosowanych V1–V11, nie resetuj bazy i nie używaj
-   `flyway clean` ani `repair` do omijania problemów.
+2. Obecny zestaw migracji to `V1__create_schema.sql` oraz `V2__seed_dictionaries.sql`.
+   **Przejście z dawnej historii `V1`–`V15` wymaga resetu testowej bazy przy
+   zatrzymanym backendzie** według [instrukcji resetu](reset-bazy-render.md).
+   Dopiero na pustej bazie uruchom obraz z nowym zestawem. Nie uruchamiaj starego
+   obrazu po resecie i nie używaj `repair` do omijania niezgodności historii.
 3. Zachowaj dotychczasowe sekrety bazy, panelu, MFA oraz `PUSHY_SECRET_API_KEY`.
    Nowa funkcjonalność nie wymaga nowego klucza konta Pushy.
 4. Parametry publiczne opisuje `.env.example`; w Render ustawiasz je w
    **Environment**. Wartości domyślne pozwalają zacząć testy bez przepisywania całej tabeli.
-5. Sprawdź start, migracje i logowanie do panelu. Dopiero potem instaluj aplikację
-   zależną od nowych endpointów.
+5. Sprawdź start i dwie zakończone migracje Flyway (wersja końcowa `2`). Po resecie
+   skonfiguruj ponownie 2FA, utwórz szkołę i QR; telefony muszą ponownie dołączyć.
+   Dopiero potem sprawdzaj aplikację zależną od nowych endpointów.
 
 | Parametr | Domyślnie | Znaczenie |
 | --- | --- | --- |

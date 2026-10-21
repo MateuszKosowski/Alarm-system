@@ -5,7 +5,7 @@ odbioru na telefonie. [Kontrakt i reinstalacja](automatyczna-rejestracja-pushy.m
 Worker obsługuje również szkolny alarm testowy
 `alarm_start` i jego `alarm_cancel`, z ograniczoną współbieżnością i odrębnymi
 potwierdzeniami odbioru. Poniższa instrukcja dotyczy próby na własny telefon.
-Szkolne API, migracje V12/V13 i uruchomienie mobilki opisuje
+Szkolne API i uruchomienie mobilki opisuje
 [integracja z serwerem](integracja-serwer.md).
 
 Backend potrafi zapisać token Pushy dla uwierzytelnionej instalacji Androida,
@@ -39,8 +39,11 @@ docker compose up -d --build backend
 
 Compose przekazuje klucz tylko kontenerowi backendu. Zmiana `.env` wymaga ponownego
 utworzenia tego kontenera; samo `docker compose restart` nie wczyta nowej wartości.
-Nie trzeba usuwać wolumenu bazy. Migracja V11 rozszerza istniejącą kolejkę i
-zachowuje szkoły, instalacje oraz konfigurację Authenticatora.
+Sama zmiana klucza nie wymaga resetu bazy. Obecna wersja kodu ma jednak nowy zestaw
+początkowy `V1__create_schema.sql` i `V2__seed_dictionaries.sql`: przejście ze starej
+historii `V1`–`V15` wymaga wcześniejszego resetu testowej bazy przy zatrzymanym
+backendzie. Procedurę opisuje [reset bazy](reset-bazy-render.md). Po resecie trzeba
+ponownie skonfigurować Authenticatora, utworzyć szkołę i dołączyć telefonem.
 
 Jeśli port 8080 zajmuje inny projekt, ustaw wolny `APP_PORT` w `.env` i użyj go
 w dalszych adresach. Panel administratora i API mają ten sam port.

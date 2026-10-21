@@ -83,6 +83,13 @@ poniżej mają domyślne ustawienia; nowego sekretnego klucza nie trzeba dodawa�
 `API_PUSH_RETRY_SECONDS=15` w publicznym `mobile/config/server.json` określa odstęp
 ponowienia po błędzie transportu. Odpowiedź serwera może wskazać własny czas oczekiwania.
 
-Wdrożenie wymaga nowego backendu z migracją V15 oraz nowego APK. Istniejąca poprawnie
-przypisana trasa pozostaje aktywna. Nowa rejestracja starego klienta bez `requestId`
-otrzyma błąd wymaganej weryfikacji zamiast przypisania trasy bez dowodu.
+Wdrożenie wymaga aktualnego backendu oraz APK obsługującego weryfikację.
+Schemat dowodów odbioru jest częścią `V1__create_schema.sql`; drugi plik,
+`V2__seed_dictionaries.sql`, uzupełnia słowniki. Przejście z dawnej historii
+`V1`–`V15` wymaga [resetu testowej bazy](reset-bazy-render.md) przed uruchomieniem
+tej wersji. Reset usuwa również dawne przypisania: szkołę trzeba utworzyć ponownie,
+a telefony muszą dołączyć przez nowe QR i potwierdzić trasę Pushy.
+
+Podczas zwykłej pracy bez resetu istniejąca poprawnie przypisana trasa pozostaje
+aktywna. Nowa rejestracja starego klienta bez `requestId` otrzyma błąd wymaganej
+weryfikacji zamiast przypisania trasy bez dowodu.
