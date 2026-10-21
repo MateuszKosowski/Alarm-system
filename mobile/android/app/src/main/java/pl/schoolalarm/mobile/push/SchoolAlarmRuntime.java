@@ -26,6 +26,7 @@ public final class SchoolAlarmRuntime {
     private static final String CLOCK = "school_server_clock";
     private static final String REVOKED = "revoked_membership";
     private static final String PUSH_REGISTRATION = "push_binding_registration";
+    private static final String STATE_CHANGE = "native_state_change";
 
     private SchoolAlarmRuntime() { }
 
@@ -48,12 +49,14 @@ public final class SchoolAlarmRuntime {
     public static synchronized void clearPushRegistration(Context context, String expectedRequestId) {
         if (expectedRequestId == null) {
             SecureSessionStore.remove(context, PUSH_REGISTRATION);
+            PushEvents.changed();
             return;
         }
         PushBindingChallenge.uuid(expectedRequestId);
         PushRegistrationState pending = pushRegistration(context);
         if (pending != null && pending.canClear(expectedRequestId)) {
             SecureSessionStore.remove(context, PUSH_REGISTRATION);
+            PushEvents.changed();
         }
     }
 
@@ -118,6 +121,7 @@ public final class SchoolAlarmRuntime {
             if (state.proof != null) saved.put("proof", new JSONObject().put("nonce", state.proof.nonce)
                     .put("issuedAt", state.proof.issuedAt).put("expiresAt", state.proof.expiresAt));
             SecureSessionStore.write(context, PUSH_REGISTRATION, saved.toString());
+            PushEvents.changed();
         } catch (JSONException invalid) {
             throw new IllegalStateException("Push registration could not be saved");
         }
@@ -267,7 +271,55 @@ public final class SchoolAlarmRuntime {
         SecureSessionStore.remove(context, MEMBERSHIP);
         SecureSessionStore.remove(context, STATES);
         SecureSessionStore.remove(context, CLOCK);
+        SecureSessionStore.remove(context, STATE_CHANGE);
         NotificationReceiptJobService.clear(context);
+        PushEvents.changed();
+    }
+
+    /** Persist a scoped hint for the next foreground subscription, without changing authorization. */
+    static synchronized void receiveStateChange(Context context, Map<String, ?> payload, long nowMillis) {
+        if (!PushRuntime.isEnabled(context)) return;
+        JSONObject member = membership(context);
+        if (member == null) return;
+        PushStateChangeMessage message = PushStateChangeMessage.parse(payload, nowMillis / 1000,
+                BuildConfig.PUSH_TEST_MAX_TTL_SECONDS, BuildConfig.PUSH_TEST_CLOCK_SKEW_SECONDS);
+        if (!message.targets(member.optString("deviceId"), member.optString("schoolId"))) return;
+        try {
+            JSONObject saved = currentStateChange(context, member);
+            PushDeliveryHistory history = new PushDeliveryHistory(saved == null ? "" : saved.optString("history"),
+                    nowMillis / 1000, BuildConfig.PUSH_TEST_HISTORY_LIMIT);
+            if (!history.claim(message.eventId, message.expiresAt, nowMillis / 1000,
+                    BuildConfig.PUSH_TEST_HISTORY_LIMIT)) return;
+            MembershipCredential identity = credential(member);
+            JSONObject updated = new JSONObject().put("eventId", message.eventId)
+                    .put("schoolId", message.schoolId).put("deviceId", identity.deviceId)
+                    .put("origin", identity.origin).put("tokenDigest", identity.tokenDigest)
+                    .put("generation", identity.generation).put("history", history.serialize());
+            SecureSessionStore.write(context, STATE_CHANGE, updated.toString());
+            PushEvents.changed();
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("State change hint could not be saved");
+        }
+    }
+
+    static synchronized String lastStateChangeEventId(Context context) {
+        JSONObject member = membership(context);
+        JSONObject saved = member == null ? null : currentStateChange(context, member);
+        return saved == null ? null : saved.optString("eventId", null);
+    }
+
+    private static JSONObject currentStateChange(Context context, JSONObject member) {
+        String raw = SecureSessionStore.read(context, STATE_CHANGE);
+        if (raw == null) return null;
+        try {
+            JSONObject saved = new JSONObject(raw);
+            MembershipCredential identity = new MembershipCredential(saved.getString("deviceId"),
+                    saved.getString("origin"), saved.getString("tokenDigest"), saved.getString("generation"));
+            return identity.sameGeneration(credential(member))
+                    && saved.getString("schoolId").equals(member.getString("schoolId")) ? saved : null;
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("State change hint could not be read");
+        }
     }
 
     public static synchronized JSONObject membership(Context context) {
@@ -396,6 +448,7 @@ public final class SchoolAlarmRuntime {
                     + BuildConfig.PUSH_TEST_CLOCK_SKEW_SECONDS) * 1000L) updated.put(candidate);
         }
         SecureSessionStore.write(context, STATES, updated.toString());
+        PushEvents.changed();
         String status = incoming.getString("status");
         boolean posted = false;
         String delivery = "state_updated";
@@ -425,6 +478,7 @@ public final class SchoolAlarmRuntime {
             SecureSessionStore.write(context, STATES, updated.toString());
             receipt(context, incoming.getString("eventId"), source, "POSTED");
         }
+        PushEvents.changed();
     }
 
     private static void receipt(Context context, String eventId, String source, String stage) {

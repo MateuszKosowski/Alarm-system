@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Keep the mark inside the central 66dp safe zone for launcher masks. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,24 C62,29 70,31 78,34 V51 C78,67 68,78 54,85 C40,78 30,67 30,51 V34 C38,31 46,29 54,24 Z M51,39 V42 C46,43 43,47 43,52 V59 L40,63 V66 H68 V63 L65,59 V52 C65,47 62,43 57,42 V39 C57,37.34 55.66,36 54,36 C52.34,36 51,37.34 51,39 Z M50,69 H58 C58,71.21 56.21,73 54,73 C51.79,73 50,71.21 50,69 Z"/>
+</vector>

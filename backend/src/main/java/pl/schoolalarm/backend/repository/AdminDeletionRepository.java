@@ -56,7 +56,7 @@ public class AdminDeletionRepository {
 
     public List<DeletionCount> schoolCounts(UUID school) {
         return List.of(
-                count("Devices", "SELECT count(*) FROM devices WHERE school_id = ?", school),
+                count("Urządzenia", "SELECT count(*) FROM devices WHERE school_id = ?", school),
                 count("Osoby", "SELECT count(*) FROM persons WHERE school_id = ?", school),
                 count("Zaproszenia", "SELECT count(*) FROM school_join_codes WHERE school_id = ?", school),
                 count("Weryfikacje powiadomień", "SELECT count(*) FROM push_binding_challenges WHERE device_id IN "
@@ -91,7 +91,7 @@ public class AdminDeletionRepository {
 
     public List<DeletionCount> deviceCounts(Installation device) {
         return List.of(
-                new DeletionCount("Devices", 1),
+                new DeletionCount("Urządzenia", 1),
                 count("Osoby bez innych urządzeń", """
                         SELECT count(*) FROM persons p WHERE p.id = ? AND NOT EXISTS
                             (SELECT 1 FROM devices d WHERE d.person_id = p.id AND d.id <> ?)

@@ -20,9 +20,11 @@
                     <p>Wybierz szkołę i rolę osoby, która zeskanuje QR. Kod będzie ważny przez <strong th:text="${ttlLabel}">24 godz.</strong></p>
                 </div>
                 <div>
-                    <div class="notice notice-info" th:if="${#lists.isEmpty(schools)}">
-                        Najpierw dodaj szkołę, aby utworzyć dla niej zaproszenie.
-                        <a class="inline-link" th:href="@{/admin/schools#new-school}">Dodaj szkołę →</a>
+                    <div data-refresh-region="join-code-school-notice">
+                        <div class="notice notice-info" th:if="${#lists.isEmpty(schools)}">
+                            Najpierw dodaj szkołę, aby utworzyć dla niej zaproszenie.
+                            <a class="inline-link" th:href="@{/admin/schools#new-school}">Dodaj szkołę →</a>
+                        </div>
                     </div>
                     <form class="join-code-form" th:action="@{/admin/join-codes}" th:object="${joinCodeForm}" method="post">
                         <div class="notice notice-error form-wide" role="alert" th:if="${#fields.hasGlobalErrors()}">
@@ -30,7 +32,7 @@
                         </div>
                         <div class="field">
                             <label for="join-school">Szkoła</label>
-                            <select id="join-school" th:field="*{schoolId}" required th:disabled="${#lists.isEmpty(schools)}"
+                            <select id="join-school" th:field="*{schoolId}" required th:disabled="${#lists.isEmpty(schools)}" data-refresh-options="join-school"
                                     th:classappend="${#fields.hasErrors('schoolId')} ? 'input-invalid' : ''"
                                     th:attr="aria-invalid=${#fields.hasErrors('schoolId')},aria-describedby=${#fields.hasErrors('schoolId')} ? 'join-school-error' : null">
                                 <option value="" disabled th:text="${#lists.isEmpty(schools)} ? 'Brak szkół' : 'Wybierz szkołę'">Wybierz szkołę</option>
@@ -40,7 +42,7 @@
                         </div>
                         <div class="field">
                             <label for="join-role">Rola</label>
-                            <select id="join-role" th:field="*{roleId}" required th:disabled="${#lists.isEmpty(schools)}"
+                            <select id="join-role" th:field="*{roleId}" required th:disabled="${#lists.isEmpty(schools)}" data-refresh-options="join-role"
                                     th:classappend="${#fields.hasErrors('roleId')} ? 'input-invalid' : ''"
                                     th:attr="aria-invalid=${#fields.hasErrors('roleId')},aria-describedby=${#fields.hasErrors('roleId')} ? 'join-role-error' : null">
                                 <option value="" disabled>Wybierz rolę</option>
@@ -50,7 +52,7 @@
                         </div>
                         <div class="join-form-actions form-wide">
                             <p class="field-help">Zaproszenie przypisze urządzenie do wybranej szkoły i roli.</p>
-                            <button class="button button-primary" type="submit" th:disabled="${#lists.isEmpty(schools)}">Wygeneruj QR <span aria-hidden="true">+</span></button>
+                            <button class="button button-primary" type="submit" th:disabled="${#lists.isEmpty(schools)}" data-refresh-disabled="join-create">Wygeneruj QR <span aria-hidden="true">+</span></button>
                         </div>
                     </form>
                 </div>

@@ -19,37 +19,52 @@ import pl.schoolalarm.backend.config.PushOutboxProperties;
 import pl.schoolalarm.backend.config.PushyProperties;
 import pl.schoolalarm.backend.config.SchoolAlarmProperties;
 import pl.schoolalarm.backend.model.PushOutboxJob;
+import pl.schoolalarm.backend.model.MobileStatePushJob;
 import pl.schoolalarm.backend.repository.PushOutboxRepository;
+import pl.schoolalarm.backend.repository.MobileStatePushRepository;
+import pl.schoolalarm.backend.security.PushBindingSecrets;
 
 @Service
-public class PushOutboxWorker {
+public class PushOutboxWorker implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(PushOutboxWorker.class);
     private final PushOutboxRepository outbox;
     private final PushyClient client;
     private final PushOutboxProperties properties;
+    private final MobileStatePushRepository stateOutbox;
+    private final PushBindingSecrets secrets;
     private final AtomicBoolean running = new AtomicBoolean();
     private final int concurrency;
     private final ExecutorService deliveries;
+    private boolean preferState;
 
     public PushOutboxWorker(PushOutboxRepository outbox, PushyClient client,
                             PushOutboxProperties properties, PushyProperties pushy) {
-        this(outbox, client, properties, pushy, 1);
+        this(outbox, client, properties, pushy, 1, null, null);
+    }
+
+    public PushOutboxWorker(PushOutboxRepository outbox, PushyClient client,
+            PushOutboxProperties properties, PushyProperties pushy, SchoolAlarmProperties alarms) {
+        this(outbox, client, properties, pushy, alarms.getDeliveryConcurrency(), null, null);
     }
 
     @Autowired
     public PushOutboxWorker(PushOutboxRepository outbox, PushyClient client,
-            PushOutboxProperties properties, PushyProperties pushy, SchoolAlarmProperties alarms) {
-        this(outbox, client, properties, pushy, alarms.getDeliveryConcurrency());
+            PushOutboxProperties properties, PushyProperties pushy, SchoolAlarmProperties alarms,
+            MobileStatePushRepository stateOutbox, PushBindingSecrets secrets) {
+        this(outbox, client, properties, pushy, alarms.getDeliveryConcurrency(), stateOutbox, secrets);
     }
 
     private PushOutboxWorker(PushOutboxRepository outbox, PushyClient client,
-            PushOutboxProperties properties, PushyProperties pushy, int concurrency) {
+            PushOutboxProperties properties, PushyProperties pushy, int concurrency,
+            MobileStatePushRepository stateOutbox, PushBindingSecrets secrets) {
         if (properties.getLease().compareTo(pushy.getRequestTimeout().plusSeconds(5)) < 0) {
             throw new IllegalStateException("PUSH_OUTBOX_LEASE must exceed PUSHY_REQUEST_TIMEOUT by at least 5s");
         }
         this.outbox = outbox;
         this.client = client;
         this.properties = properties;
+        this.stateOutbox = stateOutbox;
+        this.secrets = secrets;
         this.concurrency = concurrency;
         this.deliveries = Executors.newFixedThreadPool(concurrency,
                 Thread.ofVirtual().name("push-delivery-", 0).factory());
@@ -66,17 +81,20 @@ public class PushOutboxWorker {
             progress.run();
             outbox.recoverExpiredJobs(properties.getMaxAttempts());
             progress.run();
+            if (stateOutbox != null) stateOutbox.recover(properties.getMaxAttempts());
+            progress.run();
             while (processed < properties.getBatchSize() && !Thread.currentThread().isInterrupted()) {
                 // Claim only one wave at a time: jobs never wait behind another HTTP wave while their lease runs.
                 List<Future<?>> wave = new ArrayList<>();
                 int claimed = 0;
                 try {
                     for (int index = 0; index < Math.min(concurrency, properties.getBatchSize() - processed); index++) {
-                        var next = outbox.claimNext(properties.getLease(), properties.getMaxAttempts());
+                        Runnable next = nextDelivery(preferState);
                         progress.run();
-                        if (next.isEmpty()) break;
-                        if (concurrency == 1) deliver(next.get());
-                        else wave.add(deliveries.submit(() -> deliver(next.get())));
+                        if (next == null) break;
+                        preferState = !preferState;
+                        if (concurrency == 1) next.run();
+                        else wave.add(deliveries.submit(next));
                         claimed++;
                     }
                     for (Future<?> delivery : wave) await(delivery);
@@ -94,6 +112,44 @@ public class PushOutboxWorker {
             throw exception;
         } finally {
             running.set(false);
+        }
+    }
+
+    private Runnable nextDelivery(boolean preferState) {
+        if (preferState && stateOutbox != null) {
+            var state = stateOutbox.claimNext(properties.getLease(), properties.getMaxAttempts());
+            if (state.isPresent()) return () -> deliver(state.get());
+        }
+        var alarm = outbox.claimNext(properties.getLease(), properties.getMaxAttempts());
+        if (alarm.isPresent()) return () -> deliver(alarm.get());
+        if (!preferState && stateOutbox != null) {
+            var state = stateOutbox.claimNext(properties.getLease(), properties.getMaxAttempts());
+            if (state.isPresent()) return () -> deliver(state.get());
+        }
+        return null;
+    }
+
+    private void deliver(MobileStatePushJob job) {
+        if (!stateOutbox.isSendable(job)) {
+            stateOutbox.complete(job, "EXPIRED", false, java.time.Duration.ZERO, properties.getMaxAttempts());
+            return;
+        }
+        final String token;
+        try {
+            token = secrets.decrypt(job.deviceId(), job.id(), MobileStatePushService.context(job.schoolId()),
+                    job.encryptedToken());
+        } catch (IllegalStateException invalidCiphertext) {
+            stateOutbox.complete(job, "INVALID_ROUTE", false, java.time.Duration.ZERO, properties.getMaxAttempts());
+            return;
+        }
+        try {
+            client.sendStateChanged(token, job.id(), job.deviceId(), job.schoolId(), job.createdAt(), job.expiresAt());
+            stateOutbox.complete(job, null, false, java.time.Duration.ZERO, properties.getMaxAttempts());
+        } catch (PushyDeliveryException exception) {
+            stateOutbox.complete(job, exception.code().name(), exception.retryable(),
+                    properties.retryDelay(job.attemptCount()), properties.getMaxAttempts());
+            LOGGER.warn("Mobile state push attempt failed: eventId={}, attempt={}, code={}",
+                    job.id(), job.attemptCount(), exception.code());
         }
     }
 
@@ -128,5 +184,6 @@ public class PushOutboxWorker {
     }
 
     @PreDestroy
+    @Override
     public void close() { deliveries.shutdownNow(); }
 }

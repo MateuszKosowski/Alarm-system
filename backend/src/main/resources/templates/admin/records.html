@@ -19,7 +19,7 @@
                         <tbody>
                             <tr th:each="row : ${rows}">
                                 <td th:each="column : ${columns}" th:classappend="${column.sensitive} ? 'cell-mono cell-sensitive' : ''"><span th:if="${row[column.name] != null}" th:text="${row[column.name]}">Wartość</span><span th:if="${row[column.name] == null}" class="null-value" aria-label="Brak wartości">—</span></td>
-                                <td th:if="${table.slug == 'devices'}"><a class="inline-link link-danger" th:href="@{/admin/devices/{id}/delete(id=${row['id']})}" th:attr="aria-label=${'Usuń device: ' + row['id']}">Usuń device</a></td>
+                                <td th:if="${table.slug == 'devices'}"><a class="inline-link link-danger" th:href="@{/admin/devices/{id}/delete(id=${row['id']})}" th:attr="aria-label=${'Usuń urządzenie: ' + row['id']}">Usuń urządzenie</a></td>
                                 <td th:if="${table.slug == 'school_join_codes'}"><a class="inline-link link-danger" th:href="@{/admin/join-codes/{id}/delete(id=${row['id']})}" th:attr="aria-label=${'Usuń kod QR: ' + row['id']}">Usuń kod QR</a></td>
                             </tr>
                         </tbody>

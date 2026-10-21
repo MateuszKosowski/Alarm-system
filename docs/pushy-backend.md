@@ -4,7 +4,8 @@
 odbioru na telefonie. [Kontrakt i reinstalacja](automatyczna-rejestracja-pushy.md).
 Worker obsługuje również szkolny alarm testowy
 `alarm_start` i jego `alarm_cancel`, z ograniczoną współbieżnością i odrębnymi
-potwierdzeniami odbioru. Poniższa instrukcja dotyczy próby na własny telefon.
+potwierdzeniami odbioru, a także ciche `state_changed` po zmianach dostępu.
+Poniższa instrukcja dotyczy próby na własny telefon.
 Szkolne API i uruchomienie mobilki opisuje
 [integracja z serwerem](integracja-serwer.md).
 
@@ -44,6 +45,14 @@ początkowy `V1__create_schema.sql` i `V2__seed_dictionaries.sql`: przejście ze
 historii `V1`–`V15` wymaga wcześniejszego resetu testowej bazy przy zatrzymanym
 backendzie. Procedurę opisuje [reset bazy](reset-bazy-render.md). Po resecie trzeba
 ponownie skonfigurować Authenticatora, utworzyć szkołę i dołączyć telefonem.
+
+Aktualizacja bazy mającej już obecne `V1` i `V2` dodaje wyłącznie
+`V3__mobile_state_outbox.sql`, bez resetu i bez utraty danych. Trwała kolejka
+`mobile_state_outbox` przechowuje szyfrowany adres dostarczenia cichej informacji
+`state_changed` również po usunięciu urządzenia lub szkoły. Worker usuwa szyfrogram
+po zakończeniu zadania. Ważność określa `MOBILE_STATE_PUSH_TTL` (domyślnie `5m`,
+maksymalnie 300 sekund i nie więcej niż `PUSH_TEST_MAX_TTL_SECONDS`). Nie potrzeba
+nowych sekretów; stosowane są istniejący klucz szyfrowania i klucz API Pushy.
 
 Jeśli port 8080 zajmuje inny projekt, ustaw wolny `APP_PORT` w `.env` i użyj go
 w dalszych adresach. Panel administratora i API mają ten sam port.

@@ -63,7 +63,7 @@ public class AdminDeletionController {
             redirects.addFlashAttribute("error", "Identyfikator nie jest zgodny. Niczego nie usunięto.");
             return "redirect:/admin/devices/" + id + "/delete";
         }
-        redirects.addFlashAttribute("success", "Usunięto device i zakończono jego dostęp. Historia alarmów szkoły została zachowana.");
+        redirects.addFlashAttribute("success", "Usunięto urządzenie i zakończono jego dostęp. Historia alarmów szkoły została zachowana.");
         return "redirect:/admin/records/devices";
     }
 

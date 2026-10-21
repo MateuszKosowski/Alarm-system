@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -14,6 +15,7 @@ import '../service/session_store.dart';
 import '../widgets/leave_school_dialog.dart';
 import '../widgets/onboarding_layout.dart';
 import '../widgets/school_alarm_card.dart';
+import '../widgets/school_identity_card.dart';
 import 'manual_code_screen.dart';
 import 'notification_setup_screen.dart';
 import 'qr_scanner_screen.dart';
@@ -46,12 +48,16 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
     widget.notificationService,
   );
   late final _push = PushConnectionController(widget.pushService);
-  Timer? _apiTimer;
-  Timer? _nativeTimer;
+  StreamSubscription<PushEvent>? _events;
+  int _eventGeneration = 0;
+  Future<void>? _nativeRefreshWork;
+  bool _nativeRefreshWanted = false;
+  bool _active = true;
   bool _routeOpen = false;
-  bool _polling = false;
   String? _configurationError;
   String? _lastEventId;
+  String? _lastStateChangeEventId;
+  String? _lastPushFingerprint;
   int _handledRevocationCount = 0;
   @override
   void initState() {
@@ -65,8 +71,8 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
       _school!.addListener(_changed);
       _push.addListener(_pushChanged);
       _notifications.addListener(_changed);
+      unawaited(_subscribeEvents());
       unawaited(_restore());
-      _startTimers();
     } catch (_) {
       _configurationError = 'Ta wersja aplikacji nie ma poprawnie ustawionego adresu serwera. Zainstaluj skonfigurowaną wersję aplikacji.';
     }
@@ -84,6 +90,8 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
         Navigator.of(context).popUntil((route) => route.isFirst);
         _routeOpen = false;
         _lastEventId = null;
+        _lastStateChangeEventId = null;
+        _lastPushFingerprint = null;
         unawaited(_push.disconnect());
       });
     }
@@ -91,83 +99,135 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
 
   void _pushChanged() {
     _changed();
-    if (!_push.busy && _school?.hasSession == true) {
-      unawaited(_school!.syncPush(_push.status));
-      final event = _push.status?.lastReceivedEventId;
-      if (event != null && event != _lastEventId) {
-        _lastEventId = event;
-        unawaited(_school!.refresh());
-      }
-    }
+    if (_push.busy || _school?.hasSession != true) return;
+    final status = _push.status;
+    if (status == null) return;
+    final fingerprint = jsonEncode({
+      'membershipDevice': _school!.deviceId,
+      'supported': status.supported,
+      'enabled': status.enabled,
+      'registered': status.registered,
+      'token': status.deviceToken,
+      'proof': status.pushRegistrationProof,
+      'revokedDevice': status.revokedDeviceId,
+      'revokedOrigin': status.revokedApiBaseUrl,
+      'alarmEvent': status.lastReceivedEventId,
+      'stateEvent': status.lastStateChangeEventId,
+      'delivery': status.lastDeliveryResult,
+      'alarms': status.schoolAlarms,
+    });
+    if (fingerprint == _lastPushFingerprint) return;
+    _lastPushFingerprint = fingerprint;
+    unawaited(_school!.syncPush(status));
+    final alarmEvent = status.lastReceivedEventId;
+    final stateEvent = status.lastStateChangeEventId;
+    // Even the first snapshot may contain a push delivered while restore's
+    // HTTP request was in flight. Never discard that invalidation hint.
+    final changed =
+        (alarmEvent != null && alarmEvent != _lastEventId) ||
+        (stateEvent != null && stateEvent != _lastStateChangeEventId);
+    _lastEventId = alarmEvent;
+    _lastStateChangeEventId = stateEvent;
+    if (changed) unawaited(_school!.refresh(manual: false));
   }
 
   Future<void> _restore() async {
     await _school!.restore();
     if (!mounted || !_school!.hasSession || _school!.pendingLeave) return;
-    await Future.wait([_notifications.refresh(), _push.refresh()]);
+    await Future.wait([_notifications.refresh(), _refreshNative()]);
   }
 
-  void _startTimers() {
-    _apiTimer?.cancel();
-    _nativeTimer?.cancel();
-    const configured = int.fromEnvironment(
-      'API_STATUS_REFRESH_SECONDS',
-      defaultValue: 15,
-    );
-    final seconds = configured.clamp(5, 300);
-    _apiTimer = Timer.periodic(Duration(seconds: seconds), (_) {
-      if (_school?.pendingLeave == true && !_routeOpen) {
-        unawaited(_school!.retryPending());
-      } else if (_school?.hasSession == true) {
-        unawaited(_school!.refresh());
-        unawaited(_school!.pollTest());
-      }
-    });
-    const nativeConfigured = int.fromEnvironment(
-      'API_NATIVE_REFRESH_SECONDS',
-      defaultValue: 2,
-    );
-    _nativeTimer = Timer.periodic(
-      Duration(seconds: nativeConfigured.clamp(1, 30)),
-      (_) async {
-        if (_polling ||
-            !mounted ||
-            _school?.hasSession != true ||
-            _school!.pendingLeave) {
-          return;
-        }
-        _polling = true;
-        try {
-          await _push.refresh();
-        } finally {
-          _polling = false;
-        }
+  Future<void> _subscribeEvents() async {
+    final generation = ++_eventGeneration;
+    final previous = _events;
+    _events = null;
+    await previous?.cancel();
+    final service = widget.pushService;
+    if (!mounted ||
+        !_active ||
+        generation != _eventGeneration ||
+        service is! PushEventSource) {
+      return;
+    }
+    _events = (service as PushEventSource).events.listen(
+      _onNativeEvent,
+      onError: (Object _) {
+        // Older APKs retain lifecycle and manual synchronization without polling.
       },
     );
+  }
+
+  void _onNativeEvent(PushEvent event) {
+    if (!mounted) return;
+    final type = event.type;
+    if (type == 'network_lost') {
+      _school?.setNetworkAvailable(false);
+    } else if (type == 'network_available') {
+      final recovered = _school?.networkAvailable == false;
+      _school?.setNetworkAvailable(true);
+      if (!_active) return;
+      if (!event.initial || recovered) {
+        unawaited(_school?.synchronize());
+        unawaited(_refreshNative());
+      }
+    } else if (type == 'push_changed') {
+      unawaited(_refreshNative());
+    }
+  }
+
+  Future<void> _refreshNative() {
+    _nativeRefreshWanted = true;
+    if (_nativeRefreshWork != null) return _nativeRefreshWork!;
+    if (!mounted ||
+        !_active ||
+        _school?.initialized != true ||
+        _school?.hasSession != true ||
+        _school!.pendingLeave) {
+      return Future.value();
+    }
+    final completed = Completer<void>();
+    _nativeRefreshWork = completed.future;
+    unawaited(() async {
+      try {
+        while (mounted &&
+            _active &&
+            _nativeRefreshWanted &&
+            _school?.hasSession == true &&
+            !_school!.pendingLeave) {
+          _nativeRefreshWanted = false;
+          await _push.refresh();
+        }
+      } finally {
+        _nativeRefreshWork = null;
+        completed.complete();
+      }
+    }());
+    return completed.future;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _startTimers();
-      if (_school?.pendingLeave == true || _school?.pendingJoin == true) {
-        unawaited(_school!.retryPending());
-      } else if (_school?.hasSession == true) {
-        unawaited(_school!.refresh());
-        unawaited(_notifications.refresh());
-        unawaited(_push.refresh());
-      }
+      _active = true;
+      _school?.setActive(true);
+      unawaited(_subscribeEvents());
+      unawaited(_school?.synchronize());
+      unawaited(_notifications.refresh());
+      unawaited(_refreshNative());
     } else {
-      _apiTimer?.cancel();
-      _nativeTimer?.cancel();
+      _active = false;
+      ++_eventGeneration;
+      unawaited(_events?.cancel());
+      _events = null;
+      _school?.setActive(false);
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _apiTimer?.cancel();
-    _nativeTimer?.cancel();
+    ++_eventGeneration;
+    unawaited(_events?.cancel());
     _school?.removeListener(_changed);
     _push.removeListener(_pushChanged);
     _notifications.removeListener(_changed);
@@ -405,21 +465,7 @@ class _ConnectedSchoolHomeState extends State<ConnectedSchoolHome>
             ),
           ],
           const SizedBox(height: 20),
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  member.schoolName,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                Chip(label: Text(member.role.label)),
-                if (member.role == SchoolRole.teacher)
-                  Text('${member.firstName} ${member.lastName}'),
-              ],
-            ),
-          ),
+          SchoolIdentityCard(membership: member),
           const SizedBox(height: 18),
           SchoolAlarmCard(
             key: const Key('school-alarm-card'),

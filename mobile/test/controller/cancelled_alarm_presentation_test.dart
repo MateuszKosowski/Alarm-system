@@ -78,6 +78,9 @@ void main() {
     try {
       await reopened.restore();
       expect(reopened.online, isFalse);
+      // Presentation deadlines keep running without connectivity; API recovery
+      // is covered separately by the event synchronization tests.
+      reopened.setNetworkAvailable(false);
       expect(reopened.serverNow, epoch.add(const Duration(seconds: 90)));
       expect(reopened.currentAlarm?.status, 'CANCELLED');
       final calls = api.calls.length;

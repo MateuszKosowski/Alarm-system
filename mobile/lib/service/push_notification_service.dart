@@ -10,6 +10,18 @@ abstract interface class PushNotificationService {
   Future<void> openBatterySettings();
 }
 
+/// Foreground hints only. Authentication and alarm revisions remain in the
+/// existing native snapshot and backend responses.
+abstract interface class PushEventSource {
+  Stream<PushEvent> get events;
+}
+
+class PushEvent {
+  const PushEvent(this.type, {this.initial = false});
+  final String type;
+  final bool initial;
+}
+
 class PushNotificationFailure implements Exception {
   const PushNotificationFailure(this.message);
 
@@ -17,12 +29,28 @@ class PushNotificationFailure implements Exception {
 }
 
 /// The SDK stores its registration privately. No sending API key enters Flutter.
-class AndroidPushNotificationService implements PushNotificationService {
+class AndroidPushNotificationService
+    implements PushNotificationService, PushEventSource {
   const AndroidPushNotificationService();
 
   static const _channel = MethodChannel(
     'pl.schoolalarm.mobile/push_notifications',
   );
+  static const _events = EventChannel('pl.schoolalarm.mobile/push_events');
+
+  @override
+  Stream<PushEvent> get events => !_supportedPlatform
+      ? const Stream.empty()
+      : _events
+            .receiveBroadcastStream()
+            .where((value) => value is Map)
+            .where((value) => (value as Map)['type'] is String)
+            .map(
+              (value) => PushEvent(
+                (value as Map)['type'] as String,
+                initial: value['initial'] == true,
+              ),
+            );
 
   bool get _supportedPlatform =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

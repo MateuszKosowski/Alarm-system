@@ -25,12 +25,14 @@ public class AdminDeletionService {
     private static final Logger log = LoggerFactory.getLogger(AdminDeletionService.class);
     private final AdminDeletionRepository repository;
     private final ApplicationEventPublisher events;
+    private final MobileStatePushService statePush;
     private final DateTimeFormatter dateFormat;
 
     public AdminDeletionService(AdminDeletionRepository repository, ApplicationEventPublisher events,
-            AdminDisplayProperties displayProperties) {
+            AdminDisplayProperties displayProperties, MobileStatePushService statePush) {
         this.repository = repository;
         this.events = events;
+        this.statePush = statePush;
         this.dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")
                 .withZone(displayProperties.getDisplayZone());
     }
@@ -68,6 +70,7 @@ public class AdminDeletionService {
         String name = school(id, true);
         confirm(name, confirmation);
         repository.lockSchoolDevices(id);
+        statePush.schoolChanged(id);
         repository.deleteSchool(id);
         events.publishEvent(new PushOutboxChanged());
         events.publishEvent(new PushBindingChanged());
@@ -80,6 +83,7 @@ public class AdminDeletionService {
         Installation beforeLock = device(id, false);
         school(beforeLock.schoolId(), true);
         Installation locked = device(id, true);
+        statePush.deviceChanged(locked.schoolId(), locked.id());
         repository.deleteDevice(locked);
         events.publishEvent(new PushOutboxChanged());
         events.publishEvent(new PushBindingChanged());

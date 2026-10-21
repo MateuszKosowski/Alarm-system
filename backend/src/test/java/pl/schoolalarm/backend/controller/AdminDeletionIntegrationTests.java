@@ -108,7 +108,7 @@ class AdminDeletionIntegrationTests {
                     AdminDeletionPreview preview = (AdminDeletionPreview) result.getModelAndView().getModel().get("deletion");
                     assertThat(preview.confirmation()).isEqualTo(fixture.name());
                     assertThat(preview.counts()).anySatisfy(row -> {
-                        assertThat(row.label()).isEqualTo("Devices");
+                        assertThat(row.label()).isEqualTo("Urządzenia");
                         assertThat(row.count()).isEqualTo(2);
                     });
                     assertThat(result.getResponse().getContentAsString())

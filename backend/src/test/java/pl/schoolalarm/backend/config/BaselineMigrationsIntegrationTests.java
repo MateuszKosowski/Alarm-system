@@ -28,7 +28,7 @@ class BaselineMigrationsIntegrationTests {
     @Test
     void freshDatabaseHasTheCurrentSchemaAndDictionariesAndRestartPreservesData() throws Exception {
         inIsolatedSchema((jdbc, flyway, schema) -> {
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
             assertThat(jdbc.queryForList("""
                     SELECT tablename FROM pg_tables WHERE schemaname = ? AND tablename <> 'flyway_schema_history'
                     """, String.class, schema)).containsExactlyInAnyOrder(
@@ -36,9 +36,9 @@ class BaselineMigrationsIntegrationTests {
                     "push_providers", "push_endpoints", "alarm_categories", "alarm_history",
                     "notification_outbox", "system_admin_mfa", "membership_join_attempts",
                     "membership_push_route_releases", "school_alarm_commands", "school_alarm_rate_limits",
-                    "notification_receipts", "push_binding_challenges", "push_binding_rate_limits");
+                    "notification_receipts", "push_binding_challenges", "push_binding_rate_limits", "mobile_state_outbox");
             assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
-                    String.class)).containsExactly("1", "2");
+                    String.class)).containsExactly("1", "2", "3");
             assertThat(jdbc.queryForList("SELECT code FROM platforms ORDER BY id", String.class))
                     .containsExactly("ANDROID", "IOS");
             assertThat(jdbc.queryForList("SELECT code FROM roles ORDER BY id", String.class))
@@ -67,7 +67,26 @@ class BaselineMigrationsIntegrationTests {
             assertThat(jdbc.queryForObject("SELECT message FROM alarm_categories WHERE system_code='SCHOOL_TEST'", String.class))
                     .isEqualTo("Configured school message");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM alarm_categories", Integer.class)).isEqualTo(1);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(3);
+        });
+    }
+
+    @Test
+    void existingV2DatabaseUpgradesWithoutRewritingSchoolsDevicesOrCredentials() throws Exception {
+        inIsolatedSchema((jdbc, flyway, schema) -> {
+            Flyway baseline = Flyway.configure().dataSource(flyway.getConfiguration().getDataSource())
+                    .schemas(schema).defaultSchema(schema).target("2").load();
+            assertThat(baseline.migrate().migrationsExecuted).isEqualTo(2);
+            UUID school = jdbc.queryForObject("INSERT INTO schools(name) VALUES ('Deployed school') RETURNING id", UUID.class);
+            UUID device = jdbc.queryForObject("""
+                    INSERT INTO devices(school_id,platform_id,role_id,api_token_hash) VALUES (?,1,1,?) RETURNING id
+                    """, UUID.class, school, "d".repeat(64));
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT api_token_hash FROM devices WHERE id=? AND school_id=?",
+                    String.class, device, school)).isEqualTo("d".repeat(64));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM mobile_state_outbox", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_constraint WHERE conrelid = ?::regclass AND contype='f'",
+                    Integer.class, schema + ".mobile_state_outbox")).isZero();
         });
     }
 

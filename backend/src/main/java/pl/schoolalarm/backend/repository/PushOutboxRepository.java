@@ -79,7 +79,13 @@ public class PushOutboxRepository {
                         CASE WHEN status = 'PENDING' THEN next_attempt_at ELSE locked_until END,
                         expires_at
                     )) AS due_at
-                    FROM notification_outbox
+                    FROM (
+                        SELECT status, next_attempt_at, locked_until, expires_at FROM notification_outbox
+                            WHERE status IN ('PENDING', 'PROCESSING')
+                        UNION ALL
+                        SELECT status, next_attempt_at, locked_until, expires_at FROM mobile_state_outbox
+                            WHERE status IN ('PENDING', 'PROCESSING')
+                    ) jobs
                     WHERE status IN ('PENDING', 'PROCESSING')
                 ), timing AS MATERIALIZED (
                     SELECT clock_timestamp() AS now

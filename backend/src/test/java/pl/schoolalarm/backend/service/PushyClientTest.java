@@ -183,6 +183,38 @@ class PushyClientTest {
     }
 
     @Test
+    void stateChangedIsASilentScopedHintWithBoundedRemainingLifetimeAndNoSecrets() {
+        UUID device = UUID.randomUUID();
+        UUID school = UUID.randomUUID();
+        client().sendStateChanged(TOKEN, EVENT_ID, device, school, NOW.minusSeconds(20), NOW.plusSeconds(280));
+        JsonNode body = requestBody.get();
+        JsonNode data = body.get("data");
+        assertThat(body.has("notification")).isFalse();
+        assertThat(body.get("time_to_live").asLong()).isEqualTo(280);
+        assertThat(data.size()).isEqualTo(6);
+        assertThat(data.get("type").asString()).isEqualTo("state_changed");
+        assertThat(data.get("event_id").asString()).isEqualTo(EVENT_ID.toString());
+        assertThat(data.get("device_id").asString()).isEqualTo(device.toString());
+        assertThat(data.get("school_id").asString()).isEqualTo(school.toString());
+        assertThat(data.get("issued_at").asLong()).isEqualTo(NOW.minusSeconds(20).getEpochSecond());
+        assertThat(data.get("expires_at").asLong()).isEqualTo(NOW.plusSeconds(280).getEpochSecond());
+        assertThat(data.toString()).doesNotContain(TOKEN, DUMMY_KEY, "http", "revoke", "message");
+    }
+
+    @Test
+    void invalidOrExpiredStateHintNeverOpensAConnection() {
+        UUID device = UUID.randomUUID();
+        UUID school = UUID.randomUUID();
+        assertDeliveryFailure(Code.INVALID_PAYLOAD, false, () -> client().sendStateChanged(TOKEN, EVENT_ID,
+                null, school, NOW, NOW.plusSeconds(120)));
+        assertDeliveryFailure(Code.INVALID_PAYLOAD, false, () -> client().sendStateChanged(TOKEN, EVENT_ID,
+                device, school, NOW, NOW.plusSeconds(301)));
+        assertDeliveryFailure(Code.EXPIRED, false, () -> client().sendStateChanged(TOKEN, EVENT_ID,
+                device, school, NOW.minusSeconds(120), NOW));
+        assertThat(requests).hasValue(0);
+    }
+
+    @Test
     void missingSecretDisablesSendingBeforeOpeningAnyConnection() {
         properties.setSecretApiKey("  ");
         PushyClient client = client();

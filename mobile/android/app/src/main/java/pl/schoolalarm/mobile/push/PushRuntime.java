@@ -77,6 +77,7 @@ public final class PushRuntime {
                     System.currentTimeMillis()).commit()) {
                 throw new IllegalStateException("Registration state could not be saved.");
             }
+            PushEvents.changed();
             return getStatus(context);
         } catch (Exception ignored) {
             if (!previouslyEnabled) {
@@ -110,6 +111,7 @@ public final class PushRuntime {
         }
         Pushy.toggleNotifications(false, context);
         context.stopService(new Intent(context, PushConnectionService.class));
+        PushEvents.changed();
     }
 
     public static Map<String, Object> getStatus(Context context) {
@@ -138,6 +140,7 @@ public final class PushRuntime {
             status.put("revokedDeviceId", SchoolAlarmRuntime.revokedDeviceId(context));
             status.put("revokedApiBaseUrl", SchoolAlarmRuntime.revokedApiBaseUrl(context));
             status.put("pushRegistrationProof", SchoolAlarmRuntime.pushRegistrationProof(context));
+            status.put("lastStateChangeEventId", SchoolAlarmRuntime.lastStateChangeEventId(context));
         }
         return status;
     }
@@ -190,6 +193,7 @@ public final class PushRuntime {
             editor.putLong(LAST_POSTED_AT, System.currentTimeMillis());
         }
         editor.commit();
+        PushEvents.changed();
     }
 
     static synchronized void recordSchoolDelivery(Context context, String eventId, String result,

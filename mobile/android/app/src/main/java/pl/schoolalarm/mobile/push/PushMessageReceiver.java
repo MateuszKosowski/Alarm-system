@@ -23,6 +23,16 @@ public final class PushMessageReceiver extends BroadcastReceiver {
             if (extras == null) {
                 return;
             }
+            if (PushStateChangeMessage.TYPE.equals(extras.get("type"))) {
+                try {
+                    Map<String, Object> control = new LinkedHashMap<>();
+                    for (String name : PushStateChangeMessage.FIELDS) control.put(name, extras.get(name));
+                    SchoolAlarmRuntime.receiveStateChange(context, control, SchoolAlarmRuntime.nowMillis(context));
+                } catch (RuntimeException ignored) {
+                    // Invalidation hints cannot enter the alarm path, including its error fallback.
+                }
+                return;
+            }
             if (PushBindingChallenge.TYPE.equals(extras.get("type"))) {
                 // Keep control messages outside the alarm path, including its failure diagnostics.
                 try {

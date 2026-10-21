@@ -117,7 +117,7 @@ wylogowanie kończy sesję.
 W panelu możesz utworzyć szkołę, wygenerować kod dołączenia oraz przeglądać dane systemu, w tym historię
 migracji i konfigurację MFA. Listy mają paginację. Tokeny dostępu urządzeń, tokeny
 push, klucz Authenticatora i tokeny blokad kolejki są ukryte w podglądzie.
-Lista szkół i lista Devices umożliwiają usuwanie. Najpierw zobaczysz zakres operacji;
+Lista szkół i lista urządzeń umożliwiają usuwanie. Najpierw zobaczysz zakres operacji;
 szkoła wymaga przepisania jej nazwy, a urządzenie — identyfikatora. Usunięcie szkoły
 kasuje jej osoby, urządzenia, zaproszenia, historię alarmów i dane wysyłek w jednej
 transakcji. Usunięcie pojedynczego urządzenia zachowuje historię alarmów szkoły.
@@ -129,13 +129,17 @@ lub wydrukowanej kopii QR. Zachowuje istniejące członkostwa, urządzenia, toke
 i historię alarmów. Dołączenie zakończone przed usunięciem pozostaje ważne.
 
 Po wykryciu utraty dostępu mobilka czyści sesję i alarmy, zamyka otwarte widoki oraz
-wraca do dołączania przez QR. W otwartej aplikacji dostęp jest sprawdzany okresowo
-i po powrocie z tła. Telefon offline albo zamknięta aplikacja wykryją zmianę przy
+wraca do dołączania przez QR. Usunięcie szkoły lub urządzenia zapisuje cichą wiadomość
+Pushy, która uruchamia jednorazowe sprawdzenie dostępu. Stan jest sprawdzany też
+przy uruchomieniu, powrocie z tła i odzyskaniu internetu, bez cyklicznego odpytywania
+mobilki. Telefon offline albo zamknięta aplikacja wykryją zmianę przy
 kolejnym połączeniu. Powiadomienia już przekazane dostawcy przed usunięciem mogą
 być jeszcze w drodze; usunięcie nie jest ich wycofaniem z infrastruktury push.
 
-Panel częściowo odświeża tabele i liczniki po powrocie do karty, przyciskiem oraz
-okresowo podczas jej wyświetlania. Nie nadpisuje wpisanych formularzy, zaznaczenia
+Po wykonaniu akcji panel otwiera aktualny widok z odświeżonymi danymi i licznikami.
+Zmiany z innych kart pobiera po powrocie do karty, odzyskaniu połączenia oraz
+okresowo podczas jej wyświetlania. Aktualizuje też dostępne szkoły i role w formularzu
+QR, zachowując nadal dostępny wybór. Nie nadpisuje wpisanych formularzy, zaznaczenia
 ani podglądu potwierdzenia usuwania. Częstotliwość ustawia `APP_ADMIN_REFRESH_SECONDS`.
 Panel jest przeznaczony dla właściciela całego systemu, a nie administratorów
 poszczególnych szkół; nie uruchamia alarmów ani nie wysyła powiadomień.
@@ -154,7 +158,7 @@ QR możesz wyświetlić oraz pobrać jako SVG.
 
 Przy dołączeniu z kodem nauczyciela API wymaga `firstName` i `lastName`.
 Powstaje profil w `persons` powiązany z instalacją przez `devices.person_id`; imię i nazwisko
-są widoczne w podglądzie Devices. Uczeń dołącza bez danych osobowych.
+są widoczne w podglądzie urządzeń. Uczeń dołącza bez danych osobowych.
 
 Zaproszenie z rolą nauczyciela nada tę rolę przy dołączeniu przez API mobilne.
 Administrator przekazuje taki kod osobom, którym chce nadać uprawnienia nauczyciela.
@@ -235,13 +239,15 @@ Aktualny zestaw początkowy to:
 
 - `V1__create_schema.sql` — 19 tabel aplikacji, końcowe kolumny, ograniczenia i indeksy;
 - `V2__seed_dictionaries.sql` — role, platformy, dostawca Pushy i kategoria alarmu testowego.
+- `V3__mobile_state_outbox.sql` — niezależne zlecenia cichych powiadomień o zmianie
+  stanu, które mogą zostać dostarczone również po usunięciu szkoły lub urządzenia.
 
 Flyway tworzy ponadto własną tabelę `flyway_schema_history`. Nowa baza nie zawiera
 szkół, urządzeń ani konfiguracji Authenticatora.
 
-W obecnym etapie z bazami testowymi, których dane można usunąć, zmiany schematu
-wprowadzamy do migracji początkowej. Po zmianie wykonanej wcześniej migracji
-odtwarzamy wszystkie używane bazy od początku. Lokalną bazę Compose resetujemy tak:
+Migracje `V1` i `V2` pozostają niezmienne. Aktualizacja bazy mającej już ten zestaw
+wykonuje tylko `V3`, zachowując istniejące dane. Poniższy reset jest przeznaczony
+wyłącznie do świadomego wyzerowania zbędnej bazy lokalnej:
 
 ```powershell
 docker compose down -v
@@ -252,8 +258,8 @@ Reset usuwa szkoły, kody i konfigurację Authenticatora z bazy; logowanie wymag
 skonfigurowania 2FA. Plik `.env` pozostaje konfiguracją aplikacji.
 Testowe środowisko Render wymaga osobnego [resetu schematu](docs/reset-bazy-render.md)
 przy zatrzymanym backendzie. Nie uruchamiaj obecnych migracji przeciw bazie ze starą
-historią i nie używaj `repair`, aby ukryć niezgodność. Gdy zaczniemy zachowywać dane
-wdrożenia, zestaw początkowy pozostanie niezmienny, a kolejne zmiany dostaną nowe wersje migracji.
+historią `V1`–`V15` i nie używaj `repair`, aby ukryć niezgodność. Przejście z obecnych
+`V1` i `V2` na `V3` nie wymaga resetu.
 
 ## Odzyskanie dostępu po utracie Authenticatora
 
@@ -313,6 +319,7 @@ Przy braku nowych zmiennych aplikacja zachowuje dotychczasowe wartości domyśln
 |---|---|
 | `ADMIN_DISPLAY_ZONE` | Strefa czasowa dat w panelu, domyślnie `Europe/Warsaw`. |
 | `APP_ADMIN_REFRESH_SECONDS` | Odświeżanie danych widocznego panelu: domyślnie `15`, zakres `5–300` sekund; `0` wyłącza okresowe odświeżanie. |
+| `MOBILE_STATE_PUSH_TTL` | Ważność cichej informacji o zmianie danych lub dostępu: domyślnie `5m`, maksymalnie 300 sekund i nie więcej niż `PUSH_TEST_MAX_TTL_SECONDS`. |
 | `ADMIN_SESSION_TIMEOUT` | Czas bezczynności sesji administratora, domyślnie `20m`. |
 | `ADMIN_MFA_ISSUER` | Nazwa konta wystawcy w nowych kodach QR Authenticatora, domyślnie `AlarmSystem`. |
 | `ADMIN_MFA_ENROLLMENT_TTL`, `ADMIN_MFA_VERIFICATION_TTL` | Ważność konfiguracji MFA (`10m`) i maksymalny czas od potwierdzenia MFA (`12h`). |

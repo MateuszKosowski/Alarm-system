@@ -5,7 +5,7 @@ Aktualizacja: **21.10.2026**. Test korzysta z aplikacji połączonej z naszym AP
 **Aplikacja → backend → Pushy → odbiornik Androida → powiadomienie i sygnalizacja.**
 
 Nie generujemy ręcznie JSON-a, nie kopiujemy tokenu telefonu i nie wysyłamy próby
-z panelu dostawcy. Backend wybiera odbiorcę na podstawie uwierzytelnionego device.
+z panelu dostawcy. Backend wybiera odbiorcę na podstawie uwierzytelnionego urządzenia.
 
 ## 1. Przygotuj konto i backend
 
@@ -63,7 +63,7 @@ ani rekordów bazy jako sposobu na ominięcie weryfikacji.
 
 W tym samym widoku znajdź **Test połączenia z serwerem**, wybierz
 **Wyślij próbę na ten telefon** i zatwierdź. Próba może uruchomić dźwięk,
-wibracje oraz powiadomienie. Dotyczy wyłącznie bieżącego device.
+wibracje oraz powiadomienie. Dotyczy wyłącznie bieżącego urządzenia.
 
 Osobny lokalny test sprawdza sygnalizację bez serwera. Przycisk nauczyciela
 **Wyślij alarm testowy** na ekranie głównym wysyła natomiast alarm do szkoły;

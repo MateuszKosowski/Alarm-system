@@ -4,7 +4,6 @@
     const page = document.querySelector("[data-admin-refresh]");
     if (!page) return;
 
-    const button = document.querySelector("[data-refresh-button]");
     const status = document.querySelector("[data-refresh-status]");
     const configuredSeconds = Number(document.body.dataset.refreshSeconds);
     const refreshSeconds = Number.isFinite(configuredSeconds) && configuredSeconds > 0
@@ -12,8 +11,7 @@
     let pending = false;
     let sessionExpired = false;
     let request;
-
-    if (button) button.hidden = false;
+    let deferredPage;
 
     function message(text, loginUrl) {
         if (!status) return;
@@ -42,7 +40,8 @@
             const replacement = replacements.get(region.dataset.refreshRegion);
             if (!replacement || region.outerHTML === replacement.outerHTML) continue;
             // Never replace a form, its values, a focused action or selected text.
-            if (region.querySelector("form") || protectedRegion(region)) {
+            if (region.querySelector("form")) continue;
+            if (protectedRegion(region)) {
                 postponed = true;
                 continue;
             }
@@ -60,12 +59,50 @@
         return postponed;
     }
 
-    async function refresh(manual = false) {
-        if (pending || sessionExpired || (!manual && document.hidden)) return;
+    function applyControls(incoming) {
+        const replacements = new Map(Array.from(incoming.querySelectorAll("[data-refresh-options]"))
+            .map(control => [control.dataset.refreshOptions, control]));
+        let postponed = false;
+        for (const control of document.querySelectorAll("[data-refresh-options]")) {
+            const replacement = replacements.get(control.dataset.refreshOptions);
+            if (!replacement || (control.innerHTML === replacement.innerHTML &&
+                control.disabled === replacement.disabled)) continue;
+            // An open dropdown must finish its interaction before its options change.
+            if (control === document.activeElement) {
+                postponed = true;
+                continue;
+            }
+            const selected = control.value;
+            control.replaceChildren(...Array.from(replacement.children, child => child.cloneNode(true)));
+            control.disabled = replacement.disabled;
+            control.value = Array.from(control.options).some(option => option.value === selected && !option.disabled)
+                ? selected : "";
+        }
+        if (!postponed) {
+            const disabled = new Map(Array.from(incoming.querySelectorAll("[data-refresh-disabled]"))
+                .map(control => [control.dataset.refreshDisabled, control]));
+            for (const control of document.querySelectorAll("[data-refresh-disabled]")) {
+                const replacement = disabled.get(control.dataset.refreshDisabled);
+                if (replacement) control.disabled = replacement.disabled;
+            }
+        }
+        return postponed;
+    }
+
+    function applyPage(incoming) {
+        const controlsPostponed = applyControls(incoming);
+        const regionsPostponed = applyRegions(incoming);
+        deferredPage = controlsPostponed || regionsPostponed ? incoming : null;
+    }
+
+    function finishDeferredRefresh() {
+        if (deferredPage && !pending && !sessionExpired && !document.hidden) applyPage(deferredPage);
+    }
+
+    async function refresh() {
+        if (pending || sessionExpired || document.hidden) return;
         pending = true;
         request = new AbortController();
-        if (button) button.disabled = true;
-        if (manual) message("Odświeżanie…");
         try {
             const url = new URL(window.location.href);
             url.hash = "";
@@ -78,6 +115,7 @@
                 /\/(login|mfa)(\/|$)/.test(finalUrl.pathname);
             if (response.status === 401 || response.status === 403 || authenticationPage) {
                 sessionExpired = true;
+                deferredPage = null;
                 message("Sesja wygasła. ", authenticationPage ? finalUrl.href : new URL("/login", url).href);
                 return;
             }
@@ -89,21 +127,21 @@
             if (!incoming.querySelector("[data-admin-refresh]")) throw new Error("Missing admin page");
             // If navigation began while fetching, discard the previous page's response.
             if (new URL(window.location.href).pathname !== url.pathname) return;
-            const postponed = applyRegions(incoming);
-            message(postponed ? "Część danych odświeżymy po zakończeniu zaznaczania lub wyboru." :
-                "Dane aktualne · " + new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }));
+            applyPage(incoming);
+            message("");
         } catch (error) {
-            if (error.name !== "AbortError") message("Nie udało się odświeżyć. Spróbuj ponownie.");
+            if (error.name !== "AbortError") message("Nie udało się odświeżyć danych.");
         } finally {
             pending = false;
-            if (button) button.disabled = sessionExpired;
         }
     }
 
-    button?.addEventListener("click", () => refresh(true));
     window.addEventListener("focus", () => refresh());
+    window.addEventListener("online", () => refresh());
     window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-    window.addEventListener("pagehide", () => request?.abort());
+    document.addEventListener("focusout", () => window.setTimeout(finishDeferredRefresh, 0));
+    document.addEventListener("selectionchange", () => finishDeferredRefresh());
+    window.addEventListener("pagehide", () => { deferredPage = null; request?.abort(); });
     if (refreshSeconds > 0) window.setInterval(() => refresh(), refreshSeconds * 1000);
 })();

@@ -63,6 +63,7 @@ public final class PushConnectionService extends Service {
                 startForeground(NOTIFICATION_ID, notification);
             }
             running = true;
+            PushEvents.changed();
         } catch (RuntimeException ignored) {
             running = false;
             stopSelf();
@@ -90,6 +91,7 @@ public final class PushConnectionService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        PushEvents.changed();
         Pushy.toggleNotifications(false, this);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();

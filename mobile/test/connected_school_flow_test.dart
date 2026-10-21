@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app.dart';
@@ -10,6 +12,158 @@ import 'package:mobile/service/school_api.dart';
 import 'support/connected_fakes.dart';
 
 void main() {
+  testWidgets('idle foreground has no API or native snapshot polling', (
+    tester,
+  ) async {
+    final api = FakeSchoolApi();
+    final push = _Push();
+    await tester.pumpWidget(
+      AlarmSystemApp(
+        api: api,
+        sessionStore: FakeSessionStore(savedSession()),
+        notificationService: _Notifications(),
+        pushNotificationService: push,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final requests = api.calls.length;
+    final reads = push.reads;
+    expect(requests, 2);
+    push.emit(const PushEvent('network_available', initial: true));
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    expect(api.calls.length, requests);
+    expect(push.reads, reads);
+    expect(find.text('Odświeżanie…'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('alarm and cancellation events update an open view quietly', (
+    tester,
+  ) async {
+    final api = FakeSchoolApi();
+    final push = _Push();
+    await tester.pumpWidget(
+      AlarmSystemApp(
+        api: api,
+        sessionStore: FakeSessionStore(savedSession()),
+        notificationService: _Notifications(),
+        pushNotificationService: push,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final delayed = Completer<Map<String, dynamic>>();
+    api.handler = (call) =>
+        call.path == '/api/devices/me' ? delayed.future : api.defaults(call);
+    push.status = PushStatus(
+      supported: true,
+      lastReceivedEventId: testEventId,
+      schoolAlarms: [alarmData()],
+    );
+    push.emit();
+    await tester.pumpAndSettle();
+    expect(find.text('Alarm testowy'), findsOneWidget);
+    expect(find.text('Odświeżanie…'), findsNothing);
+    delayed.complete(
+      api.defaults(ApiCall('GET', '/api/devices/me', null, testToken)),
+    );
+    await tester.pumpAndSettle();
+    api.handler = null;
+    api.alarms = [alarmData(status: 'CANCELLED', revision: 2)];
+    push.status = PushStatus(
+      supported: true,
+      lastReceivedEventId: 'cancel-event',
+      schoolAlarms: api.alarms,
+    );
+    push.emit();
+    await tester.pumpAndSettle();
+    expect(find.text('Alarm odwołany'), findsOneWidget);
+    final requests = api.calls.length;
+    push.emit(); // Native snapshot writes may emit another identical hint.
+    await tester.pumpAndSettle();
+    expect(api.calls.length, requests);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'network recovery and resume synchronize and stop background observers',
+    (tester) async {
+      final api = FakeSchoolApi();
+      final push = _Push();
+      await tester.pumpWidget(
+        AlarmSystemApp(
+          api: api,
+          sessionStore: FakeSessionStore(savedSession()),
+          notificationService: _Notifications(),
+          pushNotificationService: push,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(push.hasListener, isTrue);
+      final baseline = api.calls.length;
+      push.emit(const PushEvent('network_lost'));
+      await tester.pumpAndSettle();
+      push.emit(const PushEvent('network_available'));
+      await tester.pumpAndSettle();
+      expect(api.calls.length, baseline + 2);
+      tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.paused,
+      );
+      await tester.pump();
+      expect(push.hasListener, isFalse);
+      final beforePause = api.calls.length;
+      await tester.pump(const Duration(minutes: 2));
+      expect(api.calls.length, beforePause);
+      tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+      await tester.pumpAndSettle();
+      expect(push.hasListener, isTrue);
+      expect(api.calls.length, beforePause + 2);
+      push.emit(const PushEvent('network_available', initial: true));
+      await tester.pumpAndSettle();
+      expect(api.calls.length, beforePause + 2);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'a control hint during initial restore is checked after its first snapshot',
+    (tester) async {
+      final api = FakeSchoolApi();
+      final push = _Push();
+      final firstMe = Completer<Map<String, dynamic>>();
+      var meRequests = 0;
+      api.handler = (call) {
+        if (call.path == '/api/devices/me') {
+          if (++meRequests == 1) return firstMe.future;
+          throw const ApiFailure('Dostęp zakończony', status: 401);
+        }
+        return api.defaults(call);
+      };
+      await tester.pumpWidget(
+        AlarmSystemApp(
+          api: api,
+          sessionStore: FakeSessionStore(savedSession()),
+          notificationService: _Notifications(),
+          pushNotificationService: push,
+        ),
+      );
+      await tester.pump();
+      push.status = const PushStatus(
+        lastStateChangeEventId: 'deleted-during-restore',
+      );
+      push.emit();
+      firstMe.complete(
+        api.defaults(ApiCall('GET', '/api/devices/me', null, testToken)),
+      );
+      await tester.pumpAndSettle();
+      expect(meRequests, 2);
+      expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'silent binding shows progress and becomes linked after native proof',
     (tester) async {
@@ -67,7 +221,8 @@ void main() {
           'nonce': List.filled(43, 'n').join(),
         },
       );
-      await tester.pump(const Duration(seconds: 2));
+      push.emit();
+      await tester.pump();
       await tester.pumpAndSettle();
       expect(find.text('Sprawdzamy odbiór powiadomień…'), findsNothing);
       expect(
@@ -199,7 +354,11 @@ void main() {
     expect(find.text('Powiadomienia i uprawnienia'), findsOneWidget);
     api.handler = (_) =>
         throw const ApiFailure('Dostęp zakończony', status: 401);
-    await tester.pump(const Duration(seconds: 16));
+    push.status = const PushStatus(
+      lastStateChangeEventId: 'removed-membership',
+    );
+    push.emit();
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
     expect(find.text('Powiadomienia i uprawnienia'), findsNothing);
@@ -232,7 +391,8 @@ void main() {
         revokedDeviceId: testDeviceId,
         revokedApiBaseUrl: testOrigin,
       );
-      await tester.pump(const Duration(seconds: 2));
+      push.emit();
+      await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
       expect(find.text('Powiadomienia i uprawnienia'), findsNothing);
@@ -243,11 +403,22 @@ void main() {
   );
 }
 
-class _Push implements PushNotificationService {
+class _Push implements PushNotificationService, PushEventSource {
   PushStatus status = const PushStatus();
+  final _events = StreamController<PushEvent>.broadcast(sync: true);
+  @override
+  Stream<PushEvent> get events => _events.stream;
+  void emit([PushEvent event = const PushEvent('push_changed')]) =>
+      _events.add(event);
+  bool get hasListener => _events.hasListener;
+  int reads = 0;
   int disconnectCalls = 0;
   @override
-  Future<PushStatus> getStatus() async => status;
+  Future<PushStatus> getStatus() async {
+    reads++;
+    return status;
+  }
+
   @override
   Future<PushStatus> connect() async => const PushStatus();
   @override

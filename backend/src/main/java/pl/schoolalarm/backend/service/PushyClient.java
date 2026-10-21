@@ -125,6 +125,20 @@ public class PushyClient implements AutoCloseable {
                 "expires_at",expiresAt.getEpochSecond()),remaining);
     }
 
+    /** A silent, scoped hint. The receiver verifies actual access/state through its authenticated API. */
+    public PushySendResult sendStateChanged(String token, UUID eventId, UUID deviceId, UUID schoolId,
+            Instant issuedAt, Instant expiresAt) {
+        if (!isConfigured()) throw new PushyDeliveryException(Code.NOT_CONFIGURED, false);
+        if (deviceId == null || schoolId == null) throw new PushyDeliveryException(Code.INVALID_PAYLOAD, false);
+        long remaining = validateTest(token, eventId, "state_changed", issuedAt, expiresAt);
+        if (expiresAt.getEpochSecond() - issuedAt.getEpochSecond() > 300) {
+            throw new PushyDeliveryException(Code.INVALID_PAYLOAD, false);
+        }
+        return send(token, Map.of("type", "state_changed", "event_id", eventId.toString(),
+                "device_id", deviceId.toString(), "school_id", schoolId.toString(),
+                "issued_at", issuedAt.getEpochSecond(), "expires_at", expiresAt.getEpochSecond()), remaining);
+    }
+
     private PushySendResult send(String deviceToken, Map<String, Object> data, long remainingSeconds) {
         if (json.writeValueAsBytes(data).length > 4096) {
             throw new PushyDeliveryException(Code.INVALID_PAYLOAD, false);

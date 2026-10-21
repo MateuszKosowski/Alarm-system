@@ -14,6 +14,7 @@ class PushStatus {
     this.lastNotificationPostedAt,
     this.lastDeliveryResult,
     this.lastReceivedEventId,
+    this.lastStateChangeEventId,
     this.revokedDeviceId,
     this.revokedApiBaseUrl,
     this.pushRegistrationProof,
@@ -36,6 +37,7 @@ class PushStatus {
       foregroundServiceEnabled: values['foregroundServiceEnabled'] == true,
       lastReceivedAt: _timestamp(values['lastReceivedAtMillis']),
       lastReceivedEventId: values['lastReceivedEventId'] as String?,
+      lastStateChangeEventId: values['lastStateChangeEventId'] as String?,
       revokedDeviceId: values['revokedDeviceId'] as String?,
       revokedApiBaseUrl: values['revokedApiBaseUrl'] as String?,
       pushRegistrationProof: _proof(values['pushRegistrationProof']),
@@ -64,6 +66,7 @@ class PushStatus {
   final DateTime? lastNotificationPostedAt;
   final String? lastDeliveryResult;
   final String? lastReceivedEventId;
+  final String? lastStateChangeEventId;
 
   /// Native authentication failure for one membership, scoped to its server.
   final String? revokedDeviceId;

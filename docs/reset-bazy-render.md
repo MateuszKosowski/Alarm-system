@@ -5,7 +5,7 @@ Ten dokument opisuje procedurę; zapisanie go nie wykonuje resetu.
 
 ## Co zostanie usunięte
 
-Reset poniżej usuwa cały schemat aplikacji `public`: szkoły, osoby, devices,
+Reset poniżej usuwa cały schemat aplikacji `public`: szkoły, osoby, urządzenia,
 kody QR, powiązania Pushy, alarmy, potwierdzenia, kolejkę, konfigurację 2FA
 administratora oraz tabelę historii Flyway. Pozostają sama usługa PostgreSQL,
 nazwa bazy, użytkownik i hasło. Konfiguracja Environment backendu i konto Pushy
@@ -17,14 +17,18 @@ wygenerować QR i dołączyć. Reset bazy nie usuwa urządzeń z panelu dostawcy
 
 ## Uporządkowany zestaw migracji
 
-Obecny kod zastępuje dawną historię `V1`–`V15` dwoma plikami:
+Podstawa zastępuje dawną historię `V1`–`V15`; obecny zestaw zawiera:
 
 - `V1__create_schema.sql` tworzy 19 tabel aplikacji od razu w docelowej postaci,
   z kolumnami, ograniczeniami i indeksami;
 - `V2__seed_dictionaries.sql` zapisuje role, platformy, dostawcę Pushy i kategorię
-  alarmu testowego.
+  alarmu testowego;
+- `V3__mobile_state_outbox.sql` dodaje kolejkę cichych informacji o zmianie stanu.
 
-Flyway utworzy dodatkowo swoją tabelę historii i zapisze w niej **dwie migracje**.
+Flyway utworzy dodatkowo swoją tabelę historii i zapisze w niej **trzy migracje**.
+Na istniejącej bazie z obecnymi `V1` i `V2` wystarczy zwykłe wdrożenie: Flyway
+wykona `V3` bez usuwania szkół, członkostw, alarmów i konfiguracji 2FA. Poniższy
+reset służy wyłącznie świadomemu wyczyszczeniu danych lub przejściu ze starej historii.
 Nie jest to aktualizacja zachowująca dane dawnych baz. **Przed uruchomieniem tej
 wersji trzeba zresetować wszystkie używane bazy testowe ze starą historią**, w tym
 lokalne bazy Compose, bazy testów integracyjnych oraz Render.
@@ -167,13 +171,13 @@ Remove-Item Env:PGSSLMODE
 
 ## 4. Odtwórz aplikację
 
-1. Upewnij się, że wdrażany commit zawiera wyłącznie `V1__create_schema.sql`
-   i `V2__seed_dictionaries.sql` w katalogu migracji. Nie wznawiaj starego obrazu.
+1. Upewnij się, że wdrażany commit zawiera `V1__create_schema.sql`,
+   `V2__seed_dictionaries.sql` i `V3__mobile_state_outbox.sql`. Nie wznawiaj starego obrazu.
    Wznów backend (**Resume Service**) i uruchom wdrożenie tego commita.
    Po resecie istniejącej usługi PostgreSQL nie zmieniaj `DB_URL`, `DB_USERNAME`
    ani `DB_PASSWORD`.
 2. W logach sprawdź zakończenie Flyway i start aplikacji: powinny zostać wykonane
-   **dwie migracje**, z końcową wersją **2**. Powstanie 19 tabel aplikacji oraz
+   **trzy migracje**, z końcową wersją **3**. Powstanie 20 tabel aplikacji oraz
    `flyway_schema_history`, a także słowniki i kategoria alarmu testowego.
    Backend nie tworzy szkół ani użytkowników testowych.
 3. Zaloguj się dotychczasowym `APP_USER` i `APP_PASSWORD` z Environment.

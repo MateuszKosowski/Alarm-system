@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -14,11 +15,32 @@ import '../service/session_store.dart';
 
 /// Coordinates durable commands. A timed out mutation retains its request ID.
 class ConnectedSchoolController extends ChangeNotifier {
-  ConnectedSchoolController(this.api, this.store, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  ConnectedSchoolController(
+    this.api,
+    this.store, {
+    DateTime Function()? now,
+    double Function()? retryJitter,
+  }) : _now = now ?? DateTime.now,
+       _retryJitter = retryJitter ?? Random().nextDouble;
   final SchoolApi api;
   final SessionStore store;
   final DateTime Function() _now;
+  final double Function() _retryJitter;
+  bool _active = true;
+  bool _networkAvailable = true;
+  bool _refreshWanted = false;
+  Future<void>? _refreshWork;
+  bool _refreshRetryPending = false;
+  int _recoveryAttempts = 0;
+  Timer? _recoveryTimer;
+  DateTime? _recoveryDue;
+  Timer? _pushRetryTimer;
+  Timer? _testTimer;
+  DateTime? _testDeadline;
+  bool _pollingTest = false;
+  bool _testTerminal = false;
+  int _testFailureAttempts = 0;
+  DateTime? _testRetryAt;
   Map<String, dynamic> _session = {};
   bool initialized = false;
   bool busy = false;
@@ -42,6 +64,8 @@ class ConnectedSchoolController extends ChangeNotifier {
   Timer? _alarmPresentationTimer;
   bool _disposed = false;
   bool _syncingPush = false;
+  bool _pushWorkWanted = false;
+  bool _pushRestartPending = false;
   PushStatus? _latestPushStatus;
   int _pushObservation = 0;
   DateTime? _pushRetryAt;
@@ -53,6 +77,7 @@ class ConnectedSchoolController extends ChangeNotifier {
   bool get pendingLeave => _session['pendingLeave'] == true;
   bool get pendingPushRegistration => _session['pushRegistration'] is Map;
   bool get hasSession => _session['apiToken'] is String;
+  bool get networkAvailable => _networkAvailable;
   bool get revoking => _revoking;
   bool get pendingAlarmCommand => _session.keys.any(
     (key) => key == 'startRequestId' || key.startsWith('cancelRequestId:'),
@@ -62,7 +87,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       !_revoking &&
       !busy &&
       !pendingLeave &&
-      (retryAt == null || !DateTime.now().isBefore(retryAt!));
+      (retryAt == null || !_now().isBefore(retryAt!));
   String? get deviceId => _session['deviceId'] as String?;
   String? get schoolId => _session['schoolId'] as String?;
   DateTime get serverNow => _now().toUtc().add(_clockOffset);
@@ -86,7 +111,216 @@ class ConnectedSchoolController extends ChangeNotifier {
       currentAlarm!.expiresAt.isAfter(serverNow);
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    notifyListeners();
+    if (!busy && _refreshWanted && _refreshWork == null) {
+      scheduleMicrotask(() {
+        if (!_disposed) unawaited(_drainRefresh());
+      });
+    }
+    if (!busy &&
+        !_syncingPush &&
+        _pushWorkWanted &&
+        _active &&
+        _networkAvailable) {
+      scheduleMicrotask(() {
+        if (!_disposed && !busy && !_syncingPush && _pushWorkWanted) {
+          unawaited(syncPush(_latestPushStatus));
+        }
+      });
+    }
+  }
+
+  /// Lifecycle and connectivity events re-arm only work which is still pending.
+  /// A healthy, idle membership never owns a recurring API timer.
+  void setActive(bool active) {
+    _active = active;
+    if (!active) {
+      _recoveryTimer?.cancel();
+      _recoveryTimer = null;
+      _pushRetryTimer?.cancel();
+      _pushRetryTimer = null;
+      _testTimer?.cancel();
+      _testTimer = null;
+      return;
+    }
+    _armRecovery();
+    _armPushRetry();
+    _armTestCheck();
+  }
+
+  void setNetworkAvailable(bool available) {
+    _networkAvailable = available;
+    if (!available) {
+      online = false;
+      _recoveryTimer?.cancel();
+      _recoveryTimer = null;
+      _pushRetryTimer?.cancel();
+      _pushRetryTimer = null;
+      _testTimer?.cancel();
+      _testTimer = null;
+      _notify();
+    }
+  }
+
+  Future<void> synchronize() async {
+    if (_disposed || !_active || !_networkAvailable || !initialized) return;
+    _recoveryAttempts = 0;
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+    _recoveryDue = null;
+    if (retryAt != null && _now().isBefore(retryAt!)) {
+      if (hasSession && !pendingLeave) _refreshRetryPending = true;
+      _recoveryDue = retryAt;
+      _armRecovery();
+      return;
+    }
+    if (pendingJoin || pendingLeave) {
+      await retryPending();
+    } else if (hasSession) {
+      await refresh(manual: false);
+      if (hasSession) await syncPush(_latestPushStatus);
+      if (!_testTerminal) await pollTest();
+    }
+  }
+
+  bool _retryable(Object failure) =>
+      failure is ApiFailure && (failure.uncertain || failure.status == 429);
+
+  void _finishRecoveryIfResolved() {
+    if (_refreshRetryPending ||
+        _pushRestartPending ||
+        pendingJoin ||
+        pendingLeave ||
+        pendingPushRegistration ||
+        _session['pushDisablePending'] == true ||
+        _pushRetryAt != null) {
+      return;
+    }
+    _recoveryAttempts = 0;
+    _recoveryDue = null;
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+  }
+
+  static const _configuredRetryAttempts = int.fromEnvironment(
+    'API_SYNC_RETRY_MAX_ATTEMPTS',
+    defaultValue: 6,
+  );
+
+  Duration _retryDelay(int attempt, Object failure) {
+    const base = int.fromEnvironment(
+      'API_SYNC_RETRY_BASE_SECONDS',
+      defaultValue: 2,
+    );
+    const maximum = int.fromEnvironment(
+      'API_SYNC_RETRY_MAX_SECONDS',
+      defaultValue: 60,
+    );
+    final exponent = min(attempt, 12);
+    final seconds = min(
+      base.clamp(1, 300) * (1 << exponent),
+      maximum.clamp(1, 1800),
+    );
+    var delay = Duration(
+      milliseconds: (seconds * 1000 * (1 + _retryJitter().clamp(0, 1) * .25))
+          .round(),
+    );
+    if (failure is ApiFailure &&
+        failure.retryAfter != null &&
+        failure.retryAfter! > delay) {
+      delay = failure.retryAfter!;
+    }
+    return delay;
+  }
+
+  void _scheduleRecovery(
+    Object failure, {
+    bool refresh = false,
+    DateTime? notBefore,
+  }) {
+    if (!_retryable(failure) || _disposed || (!hasSession && !pendingJoin)) {
+      return;
+    }
+    if (refresh) _refreshRetryPending = true;
+    if (_recoveryAttempts >= _configuredRetryAttempts.clamp(1, 20)) return;
+    var delay = _retryDelay(_recoveryAttempts++, failure);
+    if (notBefore != null) {
+      final remaining = notBefore.difference(_now());
+      if (remaining > delay) delay = remaining;
+    }
+    _recoveryDue = _now().add(delay);
+    _armRecovery();
+  }
+
+  void _armRecovery() {
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+    final due = _recoveryDue;
+    if (_disposed || !_active || !_networkAvailable || due == null) return;
+    final remaining = due.difference(_now());
+    _recoveryTimer = Timer(
+      remaining.isNegative ? Duration.zero : remaining,
+      () async {
+        _recoveryTimer = null;
+        _recoveryDue = null;
+        if (_disposed || !_active || !_networkAvailable) return;
+        if (busy) {
+          _recoveryDue = _now().add(const Duration(seconds: 1));
+          _armRecovery();
+          return;
+        }
+        if (pendingJoin || pendingLeave) {
+          await retryPending();
+        } else if (hasSession) {
+          if (_refreshRetryPending) await refresh(manual: false);
+          if (hasSession) await syncPush(_latestPushStatus);
+        }
+      },
+    );
+  }
+
+  void _armPushRetry() {
+    _pushRetryTimer?.cancel();
+    _pushRetryTimer = null;
+    if (_disposed ||
+        !_active ||
+        !_networkAvailable ||
+        !hasSession ||
+        pendingLeave ||
+        _latestPushStatus == null) {
+      return;
+    }
+    final registration = _pushRegistration;
+    final stored = DateTime.tryParse(registration?['retryAt'] as String? ?? '');
+    // Failed HTTP attempts use the bounded recovery chain instead of a second
+    // unbounded registration timer. A server PENDING response has its own deadline.
+    if (_pushRetryAt != null) {
+      if (_recoveryDue == null &&
+          _recoveryAttempts < _configuredRetryAttempts.clamp(1, 20)) {
+        _recoveryDue = _pushRetryAt;
+        _armRecovery();
+      }
+      return;
+    }
+    final due = stored;
+    if (due == null ||
+        (registration == null && _session['pushDisablePending'] != true)) {
+      return;
+    }
+    final remaining = due.difference(_now());
+    _pushRetryTimer = Timer(
+      remaining > Duration.zero ? remaining : const Duration(milliseconds: 100),
+      () {
+        _pushRetryTimer = null;
+        if (_disposed) return;
+        if (busy) {
+          _pushWorkWanted = true;
+        } else {
+          unawaited(syncPush(_latestPushStatus));
+        }
+      },
+    );
   }
 
   DateTime? _cancelledDisplayDeadline(SchoolAlarm alarm) {
@@ -134,8 +368,8 @@ class ConnectedSchoolController extends ChangeNotifier {
     Map<String, dynamic>? body,
     bool authenticated = true,
   }) async {
-    if (retryAt != null && DateTime.now().isBefore(retryAt!)) {
-      final remaining = retryAt!.difference(DateTime.now());
+    if (retryAt != null && _now().isBefore(retryAt!)) {
+      final remaining = retryAt!.difference(_now());
       throw ApiFailure(
         'Serwer ograniczył liczbę prób. Spróbuj ponownie za ${remaining.inSeconds + 1} s.',
         status: 429,
@@ -162,7 +396,7 @@ class ConnectedSchoolController extends ChangeNotifier {
     } on ApiFailure catch (failure) {
       if (failure.status == null || failure.status! >= 500) online = false;
       if (failure.retryAfter != null) {
-        retryAt = DateTime.now().add(failure.retryAfter!);
+        retryAt = _now().add(failure.retryAfter!);
       }
       if (failure.unauthorized &&
           authenticated &&
@@ -241,6 +475,14 @@ class ConnectedSchoolController extends ChangeNotifier {
               .toList();
           alarms.sort((a, b) => b.startedAt.compareTo(a.startedAt));
         }
+        final pendingTest = _session['pendingSelfTest'];
+        if (pendingTest is Map && pendingTest['eventId'] is String) {
+          testEventId = pendingTest['eventId'] as String;
+          _testDeadline = DateTime.tryParse(
+            pendingTest['expiresAt'] as String? ?? '',
+          );
+          _testTerminal = _testDeadline == null;
+        }
         _rearmAlarmPresentationTimer();
         if (hasSession && !pendingLeave) {
           await _nativeMembership();
@@ -259,8 +501,10 @@ class ConnectedSchoolController extends ChangeNotifier {
       }
     } catch (failure) {
       error = _message(failure);
+      _scheduleRecovery(failure, refresh: hasSession && !pendingLeave);
     } finally {
       busy = false;
+      _armTestCheck();
       _notify();
     }
   }
@@ -331,6 +575,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       await _finishJoin();
     } catch (failure) {
       error = _message(failure);
+      _scheduleRecovery(failure, refresh: hasSession);
     } finally {
       busy = false;
       _notify();
@@ -338,7 +583,12 @@ class ConnectedSchoolController extends ChangeNotifier {
   }
 
   Future<void> retryPending() async {
-    if (busy || (retryAt != null && DateTime.now().isBefore(retryAt!))) return;
+    if (busy) return;
+    if (retryAt != null && _now().isBefore(retryAt!)) {
+      _recoveryDue = retryAt;
+      _armRecovery();
+      return;
+    }
     busy = true;
     error = null;
     _notify();
@@ -351,6 +601,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       }
     } catch (failure) {
       error = _message(failure);
+      _scheduleRecovery(failure, refresh: hasSession && !pendingLeave);
     } finally {
       busy = false;
       _notify();
@@ -424,19 +675,64 @@ class ConnectedSchoolController extends ChangeNotifier {
     await _refresh();
   }
 
-  Future<void> refresh() async {
-    if (busy || refreshing || !hasSession || pendingLeave) return;
-    refreshing = true;
-    _notify();
-    try {
-      await _refresh();
-      error = null;
-    } catch (failure) {
-      error = _message(failure);
-    } finally {
+  Future<void> refresh({bool manual = true}) {
+    if (_disposed || !hasSession || pendingLeave) return Future.value();
+    _refreshWanted = true;
+    if (!_active || !_networkAvailable) {
       refreshing = false;
+      if (manual) error = 'Brak połączenia z internetem. Status zostanie sprawdzony po odzyskaniu połączenia.';
       _notify();
+      return Future.value();
     }
+    if (manual) refreshing = true;
+    _notify();
+    return _drainRefresh();
+  }
+
+  Future<void> _drainRefresh() {
+    if (_refreshWork != null) return _refreshWork!;
+    if (_disposed ||
+        !_active ||
+        !_networkAvailable ||
+        busy ||
+        !initialized ||
+        !hasSession ||
+        pendingLeave ||
+        !_refreshWanted) {
+      return Future.value();
+    }
+    final completed = Completer<void>();
+    _refreshWork = completed.future;
+    unawaited(() async {
+      try {
+        while (_refreshWanted &&
+            !_disposed &&
+            _active &&
+            _networkAvailable &&
+            !busy &&
+            hasSession &&
+            !pendingLeave) {
+          _refreshWanted = false;
+          try {
+            await _refresh();
+            error = null;
+            _refreshRetryPending = false;
+            _finishRecoveryIfResolved();
+          } catch (failure) {
+            error = _message(failure);
+            _refreshWanted = false;
+            _scheduleRecovery(failure, refresh: true);
+            break;
+          }
+        }
+      } finally {
+        _refreshWork = null;
+        refreshing = false;
+        _notify();
+        completed.complete();
+      }
+    }());
+    return completed.future;
   }
 
   Future<void> _refresh() async {
@@ -520,6 +816,7 @@ class ConnectedSchoolController extends ChangeNotifier {
 
   Future<void> syncPush(PushStatus? status) async {
     _latestPushStatus = status;
+    _pushWorkWanted = status != null && status.supported;
     final observation = ++_pushObservation;
     if (status?.enabled != true ||
         status?.registered != true ||
@@ -533,7 +830,9 @@ class ConnectedSchoolController extends ChangeNotifier {
       await _revoke(accessLost: true);
       return;
     }
-    if (_syncingPush ||
+    if (!_active ||
+        !_networkAvailable ||
+        _syncingPush ||
         busy ||
         !hasSession ||
         pendingLeave ||
@@ -541,6 +840,7 @@ class ConnectedSchoolController extends ChangeNotifier {
         !status.supported) {
       return;
     }
+    _pushWorkWanted = false;
     _syncingPush = true;
     final generation = _sessionGeneration;
     try {
@@ -552,6 +852,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       if (status.enabled && status.registered && status.deviceToken != null) {
         await _syncPushRegistration(status, generation);
       } else if (!status.enabled) {
+        _pushRestartPending = false;
         final registration = _pushRegistration;
         await store.clearPushRegistration(
           requestId: registration?['requestId'] as String?,
@@ -567,6 +868,11 @@ class ConnectedSchoolController extends ChangeNotifier {
       }
       if (testEventId != null && status.lastReceivedEventId == testEventId) {
         _testReceived = true;
+        _testTerminal = true;
+        _testTimer?.cancel();
+        _testTimer = null;
+        _session.remove('pendingSelfTest');
+        await _save();
         testMessage = status.lastDeliveryResult == 'displayed'
             ? 'Telefon odebrał tę próbę i przekazał powiadomienie Androidowi.'
             : 'Telefon odebrał tę próbę. Sprawdź uprawnienia i sygnalizację.';
@@ -575,10 +881,16 @@ class ConnectedSchoolController extends ChangeNotifier {
       pushLinked = false;
       error = _message(failure);
       if (generation == _sessionGeneration && hasSession && !pendingLeave) {
-        _pushRetryAt = DateTime.now().add(_pushRetryDelay(failure));
+        _pushRetryAt = _retryable(failure)
+            ? _now().add(_pushRetryDelay(failure))
+            : null;
         final pending = _pushRegistration;
         if (pending != null) {
-          pending['retryAt'] = _pushRetryAt!.toUtc().toIso8601String();
+          if (_pushRetryAt != null) {
+            pending['retryAt'] = _pushRetryAt!.toUtc().toIso8601String();
+          } else {
+            pending.remove('retryAt');
+          }
           _session['pushRegistration'] = pending;
           try {
             await _save();
@@ -586,9 +898,12 @@ class ConnectedSchoolController extends ChangeNotifier {
             // The original pending request is already durable; retain its ID.
           }
         }
+        _scheduleRecovery(failure, notBefore: _pushRetryAt);
       }
     } finally {
       _syncingPush = false;
+      _finishRecoveryIfResolved();
+      _armPushRetry();
       _notify();
       if (!_disposed && observation != _pushObservation) {
         unawaited(syncPush(_latestPushStatus));
@@ -607,7 +922,7 @@ class ConnectedSchoolController extends ChangeNotifier {
   }
 
   bool get _pushRetryBlocked =>
-      _pushRetryAt != null && DateTime.now().isBefore(_pushRetryAt!);
+      _pushRetryAt != null && _now().isBefore(_pushRetryAt!);
 
   bool _pushStillCurrent(int generation, String token) =>
       !_disposed &&
@@ -654,6 +969,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       _pushRetryAt = null;
     }
     if (pending == null) {
+      _pushRestartPending = false;
       pending = {'requestId': newRequestId(), 'token': token};
       _session['pushRegistration'] = pending;
       // Secure storage and native routing must be ready before a fast Pushy delivery.
@@ -671,9 +987,7 @@ class ConnectedSchoolController extends ChangeNotifier {
     final canConfirm = proof?['requestId'] == id;
     final storedRetry = DateTime.tryParse(pending['retryAt'] as String? ?? '');
     if (_pushRetryBlocked ||
-        (!canConfirm &&
-            storedRetry != null &&
-            DateTime.now().isBefore(storedRetry))) {
+        (!canConfirm && storedRetry != null && _now().isBefore(storedRetry))) {
       return;
     }
     // A proof is useful even when the initial HTTP acknowledgement was lost.
@@ -702,6 +1016,10 @@ class ConnectedSchoolController extends ChangeNotifier {
         await _save();
         await store.clearPushRegistration(requestId: id);
         error = 'Nie potwierdzono odbioru na czas. Automatycznie ponowimy połączenie powiadomień.';
+        _pushRestartPending = true;
+        _scheduleRecovery(
+          const ApiFailure('Ponowienie powiązania odbiornika.'),
+        );
         return;
       }
       rethrow;
@@ -736,6 +1054,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       pushLinked = true;
       error = null;
     } else if (response['status'] == 'PENDING' && response['active'] == false) {
+      _pushRetryAt = null;
       final retry = response['retryAfterSeconds'];
       final expires = response['expiresAt'];
       if (retry is! int ||
@@ -744,7 +1063,7 @@ class ConnectedSchoolController extends ChangeNotifier {
           DateTime.tryParse(expires) == null) {
         throw const FormatException();
       }
-      pending['retryAt'] = DateTime.now()
+      pending['retryAt'] = _now()
           .add(Duration(seconds: retry))
           .toUtc()
           .toIso8601String();
@@ -806,6 +1125,20 @@ class ConnectedSchoolController extends ChangeNotifier {
       );
       testEventId = value['eventId'] as String;
       _testReceived = false;
+      _testTerminal = false;
+      _testFailureAttempts = 0;
+      _testRetryAt = null;
+      const fallbackSeconds = int.fromEnvironment(
+        'API_SELF_TEST_TIMEOUT_SECONDS',
+        defaultValue: 120,
+      );
+      _testDeadline =
+          DateTime.tryParse(value['expiresAt'] as String? ?? '') ??
+          _now().add(Duration(seconds: fallbackSeconds.clamp(10, 3600)));
+      _session['pendingSelfTest'] = {
+        'eventId': testEventId,
+        'expiresAt': _testDeadline!.toUtc().toIso8601String(),
+      };
       _session.remove('testRequestId');
       await _save();
       testMessage = 'Próba została zapisana. Czekamy na odbiór tego konkretnego powiadomienia.';
@@ -813,6 +1146,7 @@ class ConnectedSchoolController extends ChangeNotifier {
       error = _message(failure);
     } finally {
       busy = false;
+      _armTestCheck();
       _notify();
     }
   }
@@ -850,22 +1184,115 @@ class ConnectedSchoolController extends ChangeNotifier {
   }
 
   Future<void> pollTest() async {
-    if (testEventId == null || busy || !hasSession || pendingLeave) return;
+    if (_disposed ||
+        !_active ||
+        !_networkAvailable ||
+        _testTerminal ||
+        _testReceived ||
+        _pollingTest ||
+        testEventId == null ||
+        busy ||
+        !hasSession ||
+        pendingLeave) {
+      return;
+    }
+    if (_testDeadline != null && !_now().isBefore(_testDeadline!)) {
+      _testTerminal = true;
+      testMessage =
+          'Upłynął czas oczekiwania na tę próbę. Możesz wysłać nową próbę.';
+      _session.remove('pendingSelfTest');
+      await _save();
+      _notify();
+      return;
+    }
+    if (_testRetryAt != null && _now().isBefore(_testRetryAt!)) return;
+    _pollingTest = true;
+    final event = testEventId;
     try {
-      final value = await _request(
-        'GET',
-        '/api/devices/me/push-tests/$testEventId',
-      );
+      final value = await _request('GET', '/api/devices/me/push-tests/$event');
+      if (_disposed || event != testEventId || !hasSession) return;
+      _testFailureAttempts = 0;
+      _testRetryAt = null;
       if (!_testReceived &&
-          {'FAILED', 'EXPIRED', 'SKIPPED'}.contains(value['status'])) {
-        testMessage =
-            'Próba nie została dostarczona: ${value['status'] == 'EXPIRED' ? 'upłynął czas wysyłki' : 'wysyłka została zakończona bez dostarczenia'}. Możesz wysłać nową próbę.';
+          {
+            'FAILED',
+            'EXPIRED',
+            'SKIPPED',
+            'RECEIVED',
+          }.contains(value['status'])) {
+        _testTerminal = true;
+        _session.remove('pendingSelfTest');
+        await _save();
+        testMessage = value['status'] == 'RECEIVED'
+            ? 'Telefon odebrał tę próbę.'
+            : 'Próba nie została dostarczona: ${value['status'] == 'EXPIRED' ? 'upłynął czas wysyłki' : 'wysyłka została zakończona bez dostarczenia'}. Możesz wysłać nową próbę.';
         _notify();
       }
     } catch (failure) {
       error = _message(failure);
+      if (failure is ApiFailure &&
+          {400, 401, 403, 404, 410}.contains(failure.status)) {
+        _testTerminal = true;
+      } else if (_retryable(failure)) {
+        if (_testFailureAttempts >= _configuredRetryAttempts.clamp(1, 20)) {
+          _testTerminal = true;
+        } else {
+          _testRetryAt = _now().add(
+            _retryDelay(_testFailureAttempts++, failure),
+          );
+        }
+      } else {
+        _testTerminal = true;
+      }
       _notify();
+    } finally {
+      _pollingTest = false;
+      _armTestCheck();
     }
+  }
+
+  void _armTestCheck() {
+    _testTimer?.cancel();
+    _testTimer = null;
+    if (_disposed ||
+        !_active ||
+        !_networkAvailable ||
+        _testTerminal ||
+        _testReceived ||
+        testEventId == null ||
+        !hasSession ||
+        pendingLeave) {
+      return;
+    }
+    const seconds = int.fromEnvironment(
+      'API_SELF_TEST_CHECK_SECONDS',
+      defaultValue: 5,
+    );
+    var delay = Duration(seconds: seconds.clamp(2, 60));
+    if (_testRetryAt != null) {
+      delay = _testRetryAt!.difference(_now());
+      if (delay.isNegative) delay = Duration.zero;
+    }
+    if (retryAt != null) {
+      final limit = retryAt!.difference(_now());
+      if (limit > delay) delay = limit;
+    }
+    final deadline = _testDeadline;
+    if (deadline != null) {
+      final remaining = deadline.difference(_now());
+      if (remaining < delay) {
+        delay = remaining.isNegative ? Duration.zero : remaining;
+      }
+    }
+    if (busy && delay <= Duration.zero) delay = const Duration(seconds: 1);
+    _testTimer = Timer(delay, () {
+      _testTimer = null;
+      if (busy) {
+        _armTestCheck();
+      } else {
+        unawaited(pollTest());
+      }
+    });
   }
 
   Future<void> startAlarm() => _alarmCommand(null);
@@ -925,6 +1352,7 @@ class ConnectedSchoolController extends ChangeNotifier {
         }
       }
       error = _message(failure);
+      _scheduleRecovery(failure, refresh: true);
     } finally {
       busy = false;
       _notify();
@@ -981,6 +1409,7 @@ class ConnectedSchoolController extends ChangeNotifier {
     } catch (failure) {
       error =
           'Nie udało się dokończyć opuszczania szkoły. Ponów operację, aby potwierdzić wyłączenie odbioru i zmianę na serwerze. ${_message(failure)}';
+      _scheduleRecovery(failure);
     } finally {
       busy = false;
       _notify();
@@ -1002,6 +1431,15 @@ class ConnectedSchoolController extends ChangeNotifier {
     ++_sessionGeneration;
     // Remove authority before asynchronous storage calls or another HTTP response.
     _session = {};
+    _refreshWanted = false;
+    _pushWorkWanted = false;
+    _pushRestartPending = false;
+    _refreshRetryPending = false;
+    _recoveryDue = null;
+    _recoveryAttempts = 0;
+    _recoveryTimer?.cancel();
+    _pushRetryTimer?.cancel();
+    _testTimer?.cancel();
     initialized = true;
     membership = null;
     invitation = null;
@@ -1050,6 +1488,9 @@ class ConnectedSchoolController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _recoveryTimer?.cancel();
+    _pushRetryTimer?.cancel();
+    _testTimer?.cancel();
     _alarmPresentationTimer?.cancel();
     _alarmPresentationTimer = null;
     ++_sessionGeneration;

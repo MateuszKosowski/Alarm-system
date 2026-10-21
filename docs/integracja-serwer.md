@@ -35,7 +35,9 @@ Widgety i iOS nie należą do tej zmiany. Szkolny przycisk dotyczy jednoznacznie
 
 1. Przed aktualizacją wyeksportuj bazę i zachowaj odpowiadający jej
    `ADMIN_MFA_ENCRYPTION_KEY` w bezpiecznym miejscu. Nie wklejaj sekretów do czatu.
-2. Obecny zestaw migracji to `V1__create_schema.sql` oraz `V2__seed_dictionaries.sql`.
+2. Obecny zestaw migracji to `V1__create_schema.sql`, `V2__seed_dictionaries.sql`
+   oraz `V3__mobile_state_outbox.sql`. Baza z obecnymi `V1` i `V2` aktualizuje się
+   automatycznie przez `V3`, bez resetu i bez utraty danych.
    **Przejście z dawnej historii `V1`–`V15` wymaga resetu testowej bazy przy
    zatrzymanym backendzie** według [instrukcji resetu](reset-bazy-render.md).
    Dopiero na pustej bazie uruchom obraz z nowym zestawem. Nie uruchamiaj starego
@@ -138,6 +140,21 @@ Nie zmienia to `CANCELLED` w historii i nie usuwa rekordów synchronizacji: star
 odwołanie nadal chroni przed ponownym uruchomieniem opóźnionego START.
 W Render zmień tę wartość w **Environment**; lokalnie w `.env` i odtwórz kontener
 backendu, aby wczytał konfigurację. Nie wymaga to nowej migracji bazy.
+
+Mobilka synchronizuje stan po zdarzeniach: uruchomieniu, powrocie z tła, odzyskaniu
+internetu, nowym push oraz własnej operacji użytkownika. Nie wykonuje zdrowego
+pollingu co 15 sekund. Odbiornik natywny przekazuje zdarzenia do aktywnego widoku;
+nieudane synchronizacje mają ograniczone ponowienia. Parametry tych ponowień
+znajdują się w publicznym `mobile/config/server.json`, a nie w sekretach backendu.
+
+Przy usunięciu szkoły lub urządzenia backend zapisuje w tej samej transakcji
+`state_changed` do `mobile_state_outbox`. Kolejka nie ma kluczy obcych do usuwanych
+rekordów; adres dostarczenia jest szyfrowany kluczem MFA z odrębnym kontekstem
+i kasowany po zakończeniu wysyłki. Odbiornik sprawdza szkołę, urządzenie i ważność
+wiadomości. Sam push nie unieważnia sesji: uruchamia uwierzytelnione sprawdzenie API.
+`MOBILE_STATE_PUSH_TTL` ma domyślnie `5m` i musi mieścić się w limicie
+`PUSH_TEST_MAX_TTL_SECONDS` (maksymalnie 300 sekund). Używane są dotychczasowe
+sekrety MFA i Pushy oraz mechanizm wysyłki po commicie z jednorazowymi ponowieniami.
 
 `202` potwierdza zapis operacji. `ACCEPTED` potwierdza przyjęcie wysyłki przez Pushy.
 `RECEIVED` pochodzi z odbiornika, a `POSTED` potwierdza przekazanie powiadomienia

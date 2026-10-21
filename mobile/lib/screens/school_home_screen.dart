@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../model/school_membership.dart';
-import '../model/school_role.dart';
 import '../widgets/onboarding_layout.dart';
+import '../widgets/school_identity_card.dart';
 
 class SchoolHomeScreen extends StatelessWidget {
   const SchoolHomeScreen({
@@ -40,46 +40,7 @@ class SchoolHomeScreen extends StatelessWidget {
           const LinearProgressIndicator(key: Key('school-home-progress')),
         ],
         const SizedBox(height: 24),
-        SurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.school_outlined,
-                size: 38,
-                color: AppColors.teal,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                membership.schoolName,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Chip(
-                label: Text(membership.role.label),
-                backgroundColor: AppColors.paleTeal,
-                side: BorderSide.none,
-              ),
-              if (membership.role == SchoolRole.teacher) ...[
-                const Divider(),
-                const Text(
-                  'NAUCZYCIEL',
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${membership.firstName} ${membership.lastName}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ],
-            ],
-          ),
-        ),
+        SchoolIdentityCard(membership: membership),
         const SizedBox(height: 18),
         SurfaceCard(
           child: Column(

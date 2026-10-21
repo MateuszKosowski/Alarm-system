@@ -101,7 +101,7 @@ class SystemAdminPanelIntegrationTests {
                 .andExpect(result -> assertThat(result.getResponse().getContentAsString())
                         .contains("data-refresh-seconds=\"15\"", "/admin/static/panel.js"));
         for (String table : new String[]{"schools", "school_join_codes", "persons", "devices", "platforms", "roles",
-                "push_providers", "push_endpoints", "alarm_categories", "alarm_history", "notification_outbox",
+                "push_providers", "push_endpoints", "alarm_categories", "alarm_history", "notification_outbox", "mobile_state_outbox",
                 "system_admin_mfa", "flyway_schema_history"}) {
             mvc.perform(get("/admin/records/{slug}", table).session(enrollment.session()))
                     .andExpect(status().isOk());
@@ -198,16 +198,30 @@ class SystemAdminPanelIntegrationTests {
         String pushToken = "private-push-token-" + UUID.randomUUID();
         jdbc.update("INSERT INTO push_endpoints (device_id, provider_id, token) VALUES (?, 32000, ?)",
                 deviceId, pushToken);
+        String encryptedRoute = "v1:private-routing-ciphertext-" + UUID.randomUUID();
+        UUID stateLock = UUID.randomUUID();
+        UUID stateEvent = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO mobile_state_outbox(id,device_id,school_id,encrypted_token,created_at,expires_at,
+                    status,locked_until,lock_token)
+                VALUES (?,?,?,?,clock_timestamp(),clock_timestamp()+INTERVAL '5 minutes',
+                    'PROCESSING',clock_timestamp()+INTERVAL '30 seconds',?)
+                """, stateEvent, deviceId, schoolId, encryptedRoute, stateLock);
 
         mvc.perform(get("/admin/records/devices").session(session))
                 .andExpect(status().isOk())
                 .andExpect(result -> assertThat(result.getResponse().getContentAsString())
-                        .contains(deviceId.toString(), "Devices", "Device ID", "Usuń device")
+                        .contains(deviceId.toString(), "Urządzenia", "ID urządzenia", "Usuń urządzenie")
                         .doesNotContain(hash, "Instalacje aplikacji", "Instalacja"));
         mvc.perform(get("/admin/records/push_endpoints").session(session))
                 .andExpect(status().isOk())
                 .andExpect(result -> assertThat(result.getResponse().getContentAsString())
                         .contains(deviceId.toString()).doesNotContain(pushToken));
+        mvc.perform(get("/admin/records/mobile_state_outbox").session(session))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .contains(stateEvent.toString(), "Synchronizacja urządzeń", "Ukryte")
+                        .doesNotContain(encryptedRoute, stateLock.toString()));
     }
 
     private MockHttpSession passwordLogin() throws Exception {

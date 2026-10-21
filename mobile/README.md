@@ -39,8 +39,11 @@ Plik: `build/app/outputs/flutter-apk/app-debug.apk`. To wersja debug, do lokalny
 
 - `API_BASE_URL` — stały origin HTTPS, bez loginu, hasła, ścieżki i sekretów;
 - `API_TIMEOUT_SECONDS` — domyślnie 90 sekund, aby uwzględnić uruchamianie serwera;
-- `API_STATUS_REFRESH_SECONDS` — domyślnie 15 sekund, odświeżanie statusu wyłącznie w aktywnej aplikacji;
-- `API_NATIVE_REFRESH_SECONDS` — domyślnie 2 sekundy, lokalny odczyt wyniku odbiornika Androida;
+- `API_SYNC_RETRY_BASE_SECONDS` — domyślnie 2 sekundy, początkowy odstęp ponowienia nieudanej synchronizacji;
+- `API_SYNC_RETRY_MAX_SECONDS` — domyślnie 60 sekund, maksymalny odstęp ponowień;
+- `API_SYNC_RETRY_MAX_ATTEMPTS` — domyślnie 6, limit automatycznych ponowień po błędzie;
+- `API_SELF_TEST_CHECK_SECONDS` — domyślnie 5 sekund, odstęp sprawdzania wyniku wyłącznie trwającej próby pojedynczego telefonu;
+- `API_SELF_TEST_TIMEOUT_SECONDS` — domyślnie 120 sekund, granica oczekiwania dla starego serwera bez `expiresAt`; odpowiedź aktualnego serwera określa właściwy termin;
 - `API_PUSH_RETRY_SECONDS` — domyślnie 15 sekund, odstęp ponowienia po błędzie rejestracji powiadomień; podczas weryfikacji aplikacja respektuje też czas podany przez serwer;
 - `DEMO_MODE` — `false` dla integracji z serwerem.
 
@@ -50,6 +53,24 @@ Adres nie pochodzi z kodu QR. Przekierowania HTTP są odrzucane, aby nie przesł
 tokenu na inny host. Zmiana originu blokuje użycie zapisanej sesji poprzedniego serwera.
 Secret API Key Pushy pozostaje wyłącznie w zmiennych środowiskowych backendu.
 Nie dodawaj go do konfiguracji Fluttera, plików JSON ani APK.
+
+## Synchronizacja po zdarzeniach
+
+Otwarta aplikacja nie odpytuje cyklicznie backendu o stan alarmów ani natywnego
+odbiornika o nowe wiadomości. Odbiornik Androida przekazuje zmiany do Fluttera
+przez strumień zdarzeń. Alarm działa natywnie również przy zamkniętym widoku.
+
+Jednorazowa synchronizacja następuje po uruchomieniu, powrocie z tła, odzyskaniu
+internetu, odebraniu nowego alarmu lub cichej informacji o zmianie danych oraz po
+własnych operacjach użytkownika. Ręczny przycisk pozostaje dostępny; automatyczna
+synchronizacja nie zmienia jego podpisu na „Odświeżanie…”. Zbiegające się wyzwalacze
+są scalane, a nieudane żądania mają ograniczone ponowienia z rosnącym odstępem.
+
+Usunięcie szkoły lub urządzenia zapisuje na backendzie ciche zlecenie Pushy
+`state_changed`. Powiadomienie jest wyłącznie wskazówką do sprawdzenia dostępu:
+sesję usuwa potwierdzona odpowiedź uwierzytelnionego API. Spóźniona wiadomość
+dotycząca poprzedniego urządzenia nie kończy nowej sesji. Samo ukrycie stanu
+„Alarm odwołany” po czasie ustawionym na serwerze jest lokalną zmianą widoku.
 
 W `android/gradle.properties` wyłączono przyrostowy cache kompilatora Kotlina.
 Zapobiega to błędowi różnych dysków, gdy projekt jest na E:, a pakiety z Pub na C:.

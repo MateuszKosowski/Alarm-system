@@ -9,6 +9,15 @@ odbiór natywny i potwierdzenia. Aktualny zakres, ograniczenia i instrukcję wdr
 opisuje [integracja z serwerem](integracja-serwer.md). Oznaczenia „DO WDROŻENIA”
 w historycznym porównaniu nie są bieżącą inwentaryzacją implementacji.
 
+**Aktualizacja 21.10.2026:** mobilka synchronizuje stan po zdarzeniach, bez stałego
+odpytywania API i odbiornika natywnego. Pushy przekazuje start, odwołanie oraz
+cichą informację o zmianie dostępu; Android przekazuje zdarzenia do Fluttera.
+Przy usunięciu szkoły lub urządzenia transakcja zapisuje niezależne, szyfrowane
+zlecenia `mobile_state_outbox`. Migracja `V3` dodaje tę kolejkę do obecnej bazy bez
+resetu. Szczegóły synchronizacji i ponowień opisuje
+[integracja z serwerem](integracja-serwer.md), a publiczne parametry kompilacji
+[instrukcja mobilki](../mobile/README.md).
+
 Dokument opisuje docelowe działanie produkcyjnej wersji systemu. Punktem wyjścia
 jest obecny backend, baza i działający test Pushy na Androidzie. Rozszerzenia
 niezbędne do właściwych alarmów są oznaczone jako **DO WDROŻENIA**.
