@@ -260,6 +260,8 @@ pozostają powiadomienie i wibracje. Eksport wskazuje profil Vibrate (ringerMode
 DND wyłączone, dźwięk kanału włączony i głośność alarmów 73%. Problem pozostaje
 nierozwiązany. Porównanie urządzeń i zakres potwierdzonych prób opisuje
 [zestawienie testów telefonów](../docs/android-alarm-device-tests.md).
+Źródła i plan kolejnych prób porównujących dźwięk powiadomienia z osobnym
+odtwarzaczem zawiera [dalsze badanie dźwięku alarmu](../docs/android-alarm-sound-next-steps.md).
 
 Wibracja zwykłego powiadomienia może być w trybie cichym blokowana przez system.
 Dlatego lokalny test dodatkowo używa bezpośrednio `Vibrator` z przeznaczeniem

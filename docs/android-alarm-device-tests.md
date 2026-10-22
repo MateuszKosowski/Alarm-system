@@ -72,4 +72,6 @@ ustalić, czy profil Vibrate jest istotną częścią problemu.
 
 Badanie Xiaomi i sprawdzone ekrany opisuje
 [notatka HyperOS](xiaomi-hyperos-settings-research.md).
+Plan porównania powiadomienia z osobnym odtwarzaniem, weryfikacji wyjątku
+kanału i prób w tle opisuje [dalsze badanie](android-alarm-sound-next-steps.md).
 Nie wdrożono nowego mechanizmu odtwarzania; wymaga on osobnego eksperymentu.
