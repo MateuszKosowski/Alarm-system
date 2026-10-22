@@ -23,6 +23,11 @@ class NotificationSettings {
     this.ringerMode,
     this.soundUsage,
     this.soundContentType,
+    this.soundFlags,
+    this.soundVolumeControlStreamEstimate,
+    this.soundStreamVolumeEstimate,
+    this.soundStreamVolumeMaxEstimate,
+    this.soundStreamMutedEstimate,
     AlarmAllowance? dndAllowance,
     this.dndReason,
     this.readErrors = const [],
@@ -60,6 +65,14 @@ class NotificationSettings {
         ringerMode: (values['ringerMode'] as num?)?.toInt(),
         soundUsage: (values['soundUsage'] as num?)?.toInt(),
         soundContentType: (values['soundContentType'] as num?)?.toInt(),
+        soundFlags: (values['soundFlags'] as num?)?.toInt(),
+        soundVolumeControlStreamEstimate:
+            (values['soundVolumeControlStreamEstimate'] as num?)?.toInt(),
+        soundStreamVolumeEstimate: (values['soundStreamVolumeEstimate'] as num?)
+            ?.toInt(),
+        soundStreamVolumeMaxEstimate:
+            (values['soundStreamVolumeMaxEstimate'] as num?)?.toInt(),
+        soundStreamMutedEstimate: values['soundStreamMutedEstimate'] as bool?,
         dndAllowance: switch (values['dndAllowance']) {
           'allowed' => AlarmAllowance.allowed,
           'blocked' => AlarmAllowance.blocked,
@@ -101,6 +114,11 @@ class NotificationSettings {
   final int? ringerMode;
   final int? soundUsage;
   final int? soundContentType;
+  final int? soundFlags;
+  final int? soundVolumeControlStreamEstimate;
+  final int? soundStreamVolumeEstimate;
+  final int? soundStreamVolumeMaxEstimate;
+  final bool? soundStreamMutedEstimate;
   final AlarmAllowance? _dndAllowance;
   final String? dndReason;
   final List<String> readErrors;
@@ -122,6 +140,7 @@ class NotificationSettings {
     'dndPolicy',
     'vibrator',
     'deviceInfo',
+    'audioMapping',
   };
 
   static const _knownDndReasons = {
@@ -152,6 +171,11 @@ class NotificationSettings {
       'vibrationEnabled' => 'channel',
       'hasVibrator' => 'vibrator',
       'alarmVolumeMax' => 'alarmVolume',
+      'soundFlags' ||
+      'soundVolumeControlStreamEstimate' ||
+      'soundStreamVolumeEstimate' ||
+      'soundStreamVolumeMaxEstimate' ||
+      'soundStreamMutedEstimate' => 'audioMapping',
       _ => field,
     };
     return !readErrors.contains(group);
@@ -227,6 +251,20 @@ class NotificationSettings {
       'soundEnabled': isKnown('soundEnabled') ? soundEnabled : null,
       'soundUsage': isKnown('soundUsage') ? soundUsage : null,
       'soundContentType': isKnown('soundContentType') ? soundContentType : null,
+      'soundFlags': isKnown('soundFlags') ? soundFlags : null,
+      'soundVolumeControlStreamEstimate':
+          isKnown('soundVolumeControlStreamEstimate')
+          ? soundVolumeControlStreamEstimate
+          : null,
+      'soundStreamVolumeEstimate': isKnown('soundStreamVolumeEstimate')
+          ? soundStreamVolumeEstimate
+          : null,
+      'soundStreamVolumeMaxEstimate': isKnown('soundStreamVolumeMaxEstimate')
+          ? soundStreamVolumeMaxEstimate
+          : null,
+      'soundStreamMutedEstimate': isKnown('soundStreamMutedEstimate')
+          ? soundStreamMutedEstimate
+          : null,
       'vibrationEnabled': isKnown('vibrationEnabled') ? vibrationEnabled : null,
       'hasVibrator': isKnown('hasVibrator') ? hasVibrator : null,
       'alarmVolume': isKnown('alarmVolume') ? alarmVolume : null,
@@ -264,6 +302,11 @@ class NotificationSettings {
     channelImportance,
     soundUsage,
     soundContentType,
+    soundFlags,
+    soundVolumeControlStreamEstimate,
+    soundStreamVolumeEstimate,
+    soundStreamVolumeMaxEstimate,
+    soundStreamMutedEstimate,
     alarmStreamMuted,
     ringerMode,
     readErrors.join(','),

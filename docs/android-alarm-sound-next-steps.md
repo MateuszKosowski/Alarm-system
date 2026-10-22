@@ -3,6 +3,10 @@
 Stan: 23 października 2026. Punkt odniesienia: commit `f3f75fe`,
 `codex/android-alarm-sound`. Ta notatka nie wdraża nowego odtwarzania.
 
+Aktualizacja: build 2 dodaje opisany tutaj lokalny eksperyment z osobnym
+odtwarzaczem. [Instrukcja prób i zakres implementacji](android-alarm-audio-test.md).
+Poniższy plan pozostaje uzasadnieniem badań; dźwięk po Pushy nie został przeniesiony.
+
 ## Wniosek do dalszej pracy
 
 Najbardziej rozstrzygający kolejny krok to porównanie obecnego powiadomienia

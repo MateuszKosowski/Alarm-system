@@ -1,5 +1,9 @@
 # AlarmSystem — Android
 
+Wersja testowa **0.1.0 / build 2** dodaje lokalną próbę osobnego odtwarzacza:
+**Pomoc i diagnostyka → Sprawdź sam dźwięk**. Instrukcja porównania ze zwykłym
+powiadomieniem: [próba dźwięku na telefonie](../docs/android-alarm-audio-test.md).
+
 Aplikacja Flutter łączy się z backendem HTTPS: odczytuje rzeczywisty QR,
 rejestruje instalację, zapisuje jej token w magazynie szyfrowanym przez Android
 Keystore i przywraca szkołę po ponownym uruchomieniu. Nauczyciel wysyła i odwołuje
@@ -8,7 +12,7 @@ alarmów w tle działają natywnie, bez aktywnego ekranu Fluttera.
 
 Powiadomienia, „Nie przeszkadzać”, dźwięk, wibracje, baterię i odbiór Pushy
 konfigurujesz w **Twoja szkoła → Otwórz ustawienia**. W tym samym widoku są
-dwie różne próby: lokalna sygnalizacja oraz wysyłka z serwera na ten jeden telefon.
+próba lokalnej sygnalizacji oraz wysyłka z serwera na ten jeden telefon.
 Przycisk nauczyciela na głównym ekranie wysyła próbę do całej szkoły.
 Skaner ma model ML Kit dołączony do APK. Widgety i wersja iOS pozostają kolejnym etapem.
 

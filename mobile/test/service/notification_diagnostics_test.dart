@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/model/alarm_audio_test.dart';
 import 'package:mobile/model/notification_settings.dart';
 import 'package:mobile/model/push_status.dart';
 import 'package:mobile/service/notification_diagnostics.dart';
@@ -98,6 +99,45 @@ void main() {
     },
   );
 
+  test('Player completion and user listening result are independent', () {
+    final snapshot = AlarmAudioTestSnapshot.fromMap({
+      'attemptId': 3,
+      'requestedAt': '2026-10-23T10:00:00Z',
+      'startedAt': '2026-10-23T10:00:00.100Z',
+      'finishedAt': '2026-10-23T10:00:04.100Z',
+      'status': 'completed',
+      'focusResult': 'granted',
+      'stopReason': 'completed',
+      'soundUri': 'content://private-sound',
+    });
+    final noObservation = jsonDecode(
+      NotificationDiagnostics.format(
+        settings: const NotificationSettings(),
+        audioTest: snapshot,
+      ),
+    ) as Map<String, dynamic>;
+    expect(noObservation['audioTest']['status'], 'completed');
+    expect(noObservation['audioTest']['manualObservation']['heard'], isNull);
+
+    final reportText = NotificationDiagnostics.format(
+      settings: const NotificationSettings(),
+      audioTest: snapshot,
+      audioTestHeard: false,
+      audioTestObservedAt: DateTime.utc(2026, 10, 23, 10, 1),
+      audioTestSettingsChanged: true,
+      audioTestStatusAvailable: false,
+    );
+    final report = jsonDecode(reportText) as Map<String, dynamic>;
+    expect(report['audioTest']['manualObservation'], {
+      'heard': false,
+      'observedAt': '2026-10-23T10:01:00.000Z',
+    });
+    expect(report['audioTest']['statusAvailable'], isFalse);
+    expect(report['audioTest']['settingsChangedSinceAttempt'], isTrue);
+    expect(reportText, isNot(contains('private-sound')));
+    expect(reportText, isNot(contains('soundUri')));
+  });
+
   test('uses deterministic UTC schema and represents a test not run', () {
     final text = NotificationDiagnostics.format(
       settings: const NotificationSettings(),
@@ -105,10 +145,10 @@ void main() {
     );
     final report = jsonDecode(text) as Map<String, dynamic>;
 
-    expect(report['schemaVersion'], 1);
+    expect(report['schemaVersion'], 2);
     expect(report['capturedAt'], '2026-10-22T10:00:00.000Z');
     expect(report['localTest'], {'lastRequestedAt': null, 'status': 'not_run'});
-    expect(text, contains('\n  "schemaVersion": 1,'));
+    expect(text, contains('\n  "schemaVersion": 2,'));
     expect(text, const JsonEncoder.withIndent('  ').convert(report));
   });
 }

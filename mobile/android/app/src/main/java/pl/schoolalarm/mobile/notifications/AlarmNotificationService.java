@@ -94,6 +94,7 @@ public final class AlarmNotificationService {
                     status.put("soundUsage", attributes == null ? null : attributes.getUsage());
                     status.put("soundContentType", attributes == null ? null : attributes.getContentType());
                     status.put("vibrationEnabled", alarmChannel.shouldVibrate());
+                    captureAudioMapping(status, readErrors, attributes);
                 } catch (RuntimeException unavailable) {
                     addReadError(readErrors, "channel");
                 }
@@ -149,6 +150,33 @@ public final class AlarmNotificationService {
             addReadError(readErrors, "ringerMode");
         }
         return status;
+    }
+
+    /** Public attributes suggest a volume stream; they do not prove the device's playback route. */
+    private void captureAudioMapping(Map<String, Object> status, List<String> readErrors,
+                                     AudioAttributes attributes) {
+        if (attributes == null) return;
+        try {
+            int flags = attributes.getFlags();
+            int stream = attributes.getVolumeControlStream();
+            status.put("soundFlags", flags);
+            // Default/unresolved sentinels (including -1) are not stream IDs to query.
+            if (stream < 0) return;
+            if (audio == null) {
+                addReadError(readErrors, "audioMapping");
+                return;
+            }
+            int volume = audio.getStreamVolume(stream);
+            int maximum = audio.getStreamMaxVolume(stream);
+            boolean muted = audio.isStreamMute(stream);
+            // Publish a complete estimate only after all reads succeed.
+            status.put("soundVolumeControlStreamEstimate", stream);
+            status.put("soundStreamVolumeEstimate", volume);
+            status.put("soundStreamVolumeMaxEstimate", maximum);
+            status.put("soundStreamMutedEstimate", muted);
+        } catch (RuntimeException unavailable) {
+            addReadError(readErrors, "audioMapping");
+        }
     }
 
     private static <T> T read(List<String> errors, String code, Supplier<T> operation) {
@@ -391,6 +419,11 @@ public final class AlarmNotificationService {
         status.put("hasVibrator", false);
         status.put("soundUsage", null);
         status.put("soundContentType", null);
+        status.put("soundFlags", null);
+        status.put("soundVolumeControlStreamEstimate", null);
+        status.put("soundStreamVolumeEstimate", null);
+        status.put("soundStreamVolumeMaxEstimate", null);
+        status.put("soundStreamMutedEstimate", null);
         status.put("alarmVolume", null);
         status.put("alarmVolumeMax", null);
         status.put("alarmStreamMuted", null);

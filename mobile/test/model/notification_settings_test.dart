@@ -95,6 +95,38 @@ void main() {
     expect(settings.isKnown('soundEnabled'), isTrue);
   });
 
+  test('Audio mapping is an estimate independent of alarm readiness', () {
+    final settings = NotificationSettings.fromMap(
+      snapshot()..addAll({
+        'soundFlags': 0,
+        'soundVolumeControlStreamEstimate': 5,
+        'soundStreamVolumeEstimate': 0,
+        'soundStreamVolumeMaxEstimate': 15,
+        'soundStreamMutedEstimate': true,
+      }),
+    );
+    final configuration = settings.diagnosticSnapshot['configuration'] as Map;
+    expect(settings.ready, isTrue);
+    expect(configuration['soundVolumeControlStreamEstimate'], 5);
+    expect(configuration['soundStreamVolumeEstimate'], 0);
+    expect(configuration['soundStreamMutedEstimate'], true);
+
+    final failedRead = NotificationSettings.fromMap(
+      snapshot()..addAll({
+        'soundFlags': 99,
+        'soundStreamVolumeEstimate': 3,
+        'readErrors': ['audioMapping'],
+      }),
+    );
+    final failedConfiguration =
+        failedRead.diagnosticSnapshot['configuration'] as Map;
+    expect(failedRead.ready, isTrue);
+    expect(failedRead.isKnown('soundFlags'), isFalse);
+    expect(failedConfiguration['soundFlags'], isNull);
+    expect(failedConfiguration['soundStreamVolumeEstimate'], isNull);
+    expect(failedConfiguration['readErrors'], ['audioMapping']);
+  });
+
   test('Partial channel read failures preserve unrelated known settings', () {
     final settings = NotificationSettings.fromMap(
       snapshot()

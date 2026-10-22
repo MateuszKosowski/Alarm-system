@@ -53,6 +53,22 @@ public class MainActivity extends FlutterActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (alarmNotifications != null) {
+            alarmNotifications.onResume();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (alarmNotifications != null) {
+            alarmNotifications.onStop();
+        }
+        super.onStop();
+    }
+
+    @Override
     public void onDestroy() {
         if (pushEvents != null) {
             pushEvents.dispose();
