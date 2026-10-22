@@ -5,7 +5,6 @@ import '../config/app_theme.dart';
 import '../controller/push_connection_controller.dart';
 import '../model/push_status.dart';
 import 'onboarding_layout.dart';
-import 'setup_status_line.dart';
 
 /// Controls for the background receiver. The containing screen owns refreshes.
 class PushSetupSection extends StatelessWidget {
@@ -33,52 +32,44 @@ class PushSetupSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.cloud_outlined, color: AppColors.teal, size: 30),
-              const SizedBox(height: 12),
-              Text(
-                '3. Odbiór w tle',
-                style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.lock_outline_rounded, color: AppColors.teal),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '3. Odbieraj przy zablokowanym ekranie',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
+              const Text(
+                'Odbieraj alarmy także po zablokowaniu telefonu. '
+                'Na ekranie powiadomień pojawi się informacja, że aplikacja działa.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+              const SizedBox(height: 12),
               Text(
                 _registrationLabel(status, controller.operation),
                 key: const Key('push-registration-status'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 12),
-              SetupStatusLine(
-                label: 'Praca bez optymalizacji baterii',
-                value: _settingLabel(
-                  status,
-                  status?.batteryOptimizationIgnored,
-                ),
-                enabled: status?.supported == true
-                    ? status!.batteryOptimizationIgnored
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              SetupStatusLine(
-                label: 'Usługa odbioru w tle',
-                value: _settingLabel(status, status?.foregroundServiceEnabled),
-                enabled: status?.supported == true
-                    ? status!.foregroundServiceEnabled
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Odbiór przy zamkniętej aplikacji korzysta ze stałego '
-                'powiadomienia usługi. Wyłącz dla AlarmSystem optymalizację '
-                'baterii, aby ograniczyć usypianie odbioru.',
-                style: TextStyle(color: AppColors.muted),
-              ),
               if (status?.supported == true &&
                   status?.batteryOptimizationIgnored != true) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Pozwól aplikacji działać w tle, aby telefon nie usypiał odbioru.',
+                  style: TextStyle(color: AppColors.muted),
+                ),
                 const SizedBox(height: 16),
                 OutlinedButton(
                   key: const Key('push-battery-settings-button'),
                   onPressed: available ? controller.openBatterySettings : null,
                   child: const Text(
-                    'Otwórz ustawienia baterii',
+                    'Pozwól działać w tle',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -87,8 +78,7 @@ class PushSetupSection extends StatelessWidget {
                   status?.notificationsEnabled != true) ...[
                 const SizedBox(height: 12),
                 const Text(
-                  'Przed włączeniem odbioru zezwól na powiadomienia '
-                  'w pierwszej sekcji tego widoku.',
+                  'Najpierw włącz powiadomienia powyżej.',
                   style: TextStyle(color: AppColors.muted),
                 ),
               ],
@@ -99,31 +89,41 @@ class PushSetupSection extends StatelessWidget {
               const SizedBox(height: 16),
               if (status?.enabled == true) ...[
                 if (status?.registered != true ||
+                    status?.hasDeviceToken != true ||
                     status?.foregroundServiceEnabled != true) ...[
                   ActionButton(
                     key: const Key('push-reconnect-button'),
                     label:
                         controller.operation ==
                             PushConnectionOperation.connecting
-                        ? 'Rejestrowanie telefonu…'
-                        : 'Ponów odbiór',
+                        ? 'Włączanie…'
+                        : 'Spróbuj ponownie',
                     icon: Icons.refresh_rounded,
                     onPressed: canConnect ? controller.connect : null,
                   ),
                   const SizedBox(height: 10),
                 ],
-                OutlinedButton(
+                TextButton(
                   key: const Key('push-disconnect-button'),
                   onPressed: available ? controller.disconnect : null,
-                  child: const Text('Wyłącz odbiór'),
+                  child: const Text('Wyłącz odbieranie'),
+                ),
+              ] else if (status == null) ...[
+                ActionButton(
+                  key: const Key('push-reconnect-button'),
+                  label: 'Spróbuj ponownie',
+                  icon: Icons.refresh_rounded,
+                  onPressed: controlsEnabled && !controller.busy
+                      ? controller.refresh
+                      : null,
                 ),
               ] else
                 ActionButton(
                   key: const Key('push-connect-button'),
                   label:
                       controller.operation == PushConnectionOperation.connecting
-                      ? 'Rejestrowanie telefonu…'
-                      : 'Włącz odbiór',
+                      ? 'Włączanie…'
+                      : 'Włącz odbieranie alarmów',
                   icon: Icons.notifications_active_outlined,
                   onPressed: canConnect ? controller.connect : null,
                 ),
@@ -312,28 +312,27 @@ String _registrationLabel(
   PushConnectionOperation? operation,
 ) {
   if (operation == PushConnectionOperation.connecting) {
-    return 'Rejestrowanie telefonu…';
+    return 'Włączanie…';
   }
   if (operation == PushConnectionOperation.disconnecting) {
-    return 'Wyłączanie odbioru…';
+    return 'Wyłączanie…';
+  }
+  if (operation == PushConnectionOperation.refreshing) return 'Sprawdzanie…';
+  if (operation == PushConnectionOperation.batterySettings) {
+    return 'Otwieranie ustawień…';
   }
   if (status == null) {
-    return operation == PushConnectionOperation.refreshing
-        ? 'Sprawdzanie…'
-        : 'Stan odbioru nieustalony';
+    return 'Wymaga sprawdzenia';
   }
-  if (!status.supported) return 'Odbiór niedostępny na tym urządzeniu';
-  if (!status.enabled) return 'Odbiór wyłączony';
-  if (status.registered && status.hasDeviceToken) {
-    return 'Urządzenie zarejestrowane';
+  if (!status.supported) return 'Wymaga sprawdzenia';
+  if (!status.enabled) return 'Odbieranie wyłączone';
+  if (status.registered &&
+      status.hasDeviceToken &&
+      status.foregroundServiceEnabled &&
+      status.notificationsEnabled) {
+    return 'Odbieranie włączone';
   }
-  return 'Rejestracja wymaga ponowienia';
-}
-
-String _settingLabel(PushStatus? status, bool? enabled) {
-  if (status == null) return 'Nieustalone';
-  if (!status.supported) return 'Niedostępne';
-  return enabled == true ? 'Włączone' : 'Wyłączone';
+  return 'Wymaga sprawdzenia';
 }
 
 String _dateLabel(BuildContext context, DateTime? value) {

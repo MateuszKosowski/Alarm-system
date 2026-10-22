@@ -89,19 +89,24 @@ public final class PushNotificationsBridge implements MethodChannel.MethodCallHa
     }
 
     private void openBatterySettings(MethodChannel.Result result) {
-        try {
-            // Safety apps are a documented acceptable use case for this explicit user request.
-            activity.startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.fromParts("package", activity.getPackageName(), null)));
-            result.success(null);
-        } catch (ActivityNotFoundException | SecurityException ignored) {
+        Intent[] choices = {
+                new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.fromParts("package", activity.getPackageName(), null)),
+                new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", activity.getPackageName(), null)),
+                new Intent(Settings.ACTION_SETTINGS)
+        };
+        for (Intent choice : choices) {
             try {
-                activity.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                activity.startActivity(choice);
                 result.success(null);
-            } catch (ActivityNotFoundException | SecurityException secondException) {
-                result.error("settings_unavailable", "Telefon nie udostępnia ustawień pracy w tle.", null);
+                return;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                // Continue to a broader public settings screen on this device.
             }
         }
+        result.error("settings_unavailable", "Telefon nie udostępnia ustawień pracy w tle.", null);
     }
 
     public void dispose() {

@@ -442,6 +442,9 @@ NotificationSettings _settings({bool notificationsEnabled = true}) =>
       alarmVolume: 5,
       alarmVolumeMax: 7,
       interruptionFilter: 1,
+      channelImportance: 4,
+      soundUsage: 4,
+      alarmStreamMuted: false,
     );
 
 class _FakeMembershipRepository implements MembershipRepository {
@@ -519,6 +522,8 @@ class _FakeNotificationService implements NotificationService {
 
   @override
   Future<void> openChannelSettings() async {}
+  @override
+  Future<void> openAppNotificationSettings() async {}
 
   @override
   Future<void> openSoundSettings() async {}

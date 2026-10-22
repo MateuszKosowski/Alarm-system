@@ -99,8 +99,8 @@ Dotyczy to bibliotek Androida; hot reload kodu Darta pozostaje dostępny.
    Po reinstalacji potwierdzona nowa instalacja zastępuje starą; szkoła i rola wynikają
    wyłącznie z nowego QR. Nie trzeba kopiować tokenów ani wykonywać ręcznego odzyskiwania
    w panelu. Do zakończenia weryfikacji aplikacja pokazuje oczekiwanie i blokuje zdalny test.
-10. Zdalny test pojedynczego telefonu: **Otwórz ustawienia → Test połączenia
-    z serwerem**. Potwierdzenie dotyczy konkretnego `eventId`, nie poprzedniej próby.
+10. Zdalny test pojedynczego telefonu: **Otwórz ustawienia → Sprawdź odbiór ze
+    szkoły**. Potwierdzenie dotyczy konkretnego `eventId`, nie poprzedniej próby.
 11. Dwa telefony lub telefon i emulator: nauczyciel **Wyślij alarm testowy**,
     uczeń **Alarm testowy**, następnie nauczyciel **Odwołaj alarm** i uczeń
     **Alarm odwołany**. Uczniowi nie pokazujemy przycisków zarządzania alarmami.
@@ -161,36 +161,47 @@ dostarczenia wiadomości przez Pushy ani fizycznego usłyszenia sygnału.
 1. Dołącz do rzeczywistej szkoły; przykładowe QR i **Dołącz testowo** działają tylko
    po jawnym uruchomieniu `DEMO_MODE=true`.
 2. Na ekranie **Twoja szkoła** wybierz **Otwórz ustawienia**. Wszystkie kolejne
-   czynności wykonujesz w jednym widoku **Powiadomienia i uprawnienia**;
+   czynności wykonujesz w jednym widoku **Ustaw alarmy szkolne**;
    ustawienia systemowe otwierają się z odpowiednich przycisków.
 3. Nadaj zgodę na powiadomienia. Na Androidzie 13+ aplikacja otwiera pytanie systemowe.
    Po trwałej odmowie przycisk kieruje do ustawień aplikacji.
-4. Otwórz ustawienia dostępu **Nie przeszkadzać**, wybierz AlarmSystem i przyznaj
-   dostęp. Wróć do aplikacji; odczyta ona aktualne ustawienia. Dopiero wtedy tworzy
-   kanał alarmowy, jeżeli jeszcze nie istnieje. Dostęp do ustawień i wyjątek kanału
-   to osobne ustawienia: nowy kanał wymaga ręcznego włączenia wyjątku w systemie.
-   Kolejne odświeżenia tylko odczytują istniejący kanał; nie próbują przełączać
-   omijania DND ani nadpisywać decyzji użytkownika.
-5. Jeżeli dostęp jest przyznany, ale omijanie DND pozostaje wyłączone, drugi kafelek
-   pokaże przycisk **Włącz alarmy w „Nie przeszkadzać”**. Otwiera ustawienia
-   **Alarmy szkolne**. Na realme włącz tam **Pozwól na powiadomienia w trybie
-   Nie przeszkadzać**. Po powrocie aplikacja odczyta rzeczywisty stan; przycisk
-   znika po włączeniu wyjątku i wraca po jego wyłączeniu.
-   Sprawdź także, czy alarmy aplikacji, ich dźwięk i wibracje są włączone.
-   Jeśli nie, użyj przycisku ustawień alarmów. Głośność **alarmów** musi być większa
-   od zera. Gdy aktywny tryb DND blokuje alarmy, dopuść alarmy w jego ustawieniach.
-6. Wybierz **Uruchom alarm testowy** i potwierdź ostrzeżenie o dźwięku. Wyświetli się
+4. Gdy odczyt wskazuje wyłączony dźwięk lub wibracje, główny przycisk otwiera
+   powiadomienia całej aplikacji. Na realme sprawdź **Dzwonek** i **Wibracja**,
+   następnie kategorię **Alarmy szkolne**, jeśli nadal jest wyciszona.
+   Przycisk **Sprawdź ustawienia wyciszenia** otwiera wyjątki DND. Jeśli potrzebnej
+   opcji nie widać, **Nie widzę tej opcji → Otwórz inne ustawienia dźwięku** otwiera
+   kanał alarmów. Obie ścieżki są dostępne niezależnie od specjalnego dostępu DND. Kanał powstaje
+   bez wymagania tego dostępu. Aplikacja nie przełącza wyjątku kanału ani nie
+   nadpisuje istniejących ustawień. Niedostępny ekran ma kolejne publiczne wejścia
+   zastępcze; brak przełącznika na otwartym ekranie wymaga wybrania drugiej ścieżki.
+5. Sprawdź wyjątki aplikacji i dopuszczenie **alarmów** w globalnym DND. Na części
+   realme wyjątek jest też w kanale **Alarmy szkolne**. Po powrocie widok ponownie
+   odczyta dane systemowe. Dostęp DND, bypass kanału i dopuszczenie alarmów są
+   osobnymi ustawieniami. Głośność alarmów jest pokazywana procentowo; stan mute
+   i nieudane odczyty są widoczne w zwijanej sekcji **Pomoc i diagnostyka**.
+   DND ma stany dozwolone, blokowane oraz
+   nieustalone. Wyłączone DND teraz nie potwierdza działania przyszłego trybu nocnego.
+6. Wybierz **Uruchom próbę alarmu** i potwierdź ostrzeżenie o dźwięku. Wyświetli się
    systemowe powiadomienie **TEST — AlarmSystem**. Dołączony dźwięk trwa 4 sekundy,
    a dodatkowa wibracja alarmowa daje 3 impulsy w ciągu około 4,7 sekundy.
    Baner na górze ekranu chowa system Android; aplikacja nie ustawia jego czasu
    wyświetlania. Wpis pozostaje w rozwijanej liście powiadomień bez automatycznego
    usunięcia po czasie. Wyjście z konfiguracji i zamknięcie
    aktywności zatrzymują wibrację, ale nie kasują wpisu.
-   Przycisk **Zatrzymaj i usuń test** zatrzymuje sygnał i usuwa powiadomienie.
+   Przycisk **Zatrzymaj próbę** zatrzymuje sygnał i usuwa powiadomienie.
    Można też otworzyć powiadomienie lub przesunąć je w liście, żeby je usunąć.
-7. Sprawdź na telefonie widoczność powiadomienia, dźwięk i wibrację. Test jest opcjonalny;
-   status konfiguracji pojawia się automatycznie, gdy wymagane zgody, kanał alarmowy,
-   wyjątek DND, dźwięk, wibracje i głośność alarmów mają odpowiednie ustawienia.
+7. Sprawdź na telefonie widoczność powiadomienia, dźwięk i wibrację. Test jest
+   dostępny również przy niepełnej konfiguracji audio lub DND; wymaga tylko
+   włączonych powiadomień aplikacji i dostępnego kanału. Przekazanie powiadomienia
+   nie potwierdza słyszalności. Brak wibratora ani specjalnego dostępu DND nie
+   wyklucza poprawnej konfiguracji dźwięku.
+8. W sekcji **Pomoc i diagnostyka** przycisk **Odśwież i skopiuj diagnostykę**
+   kopiuje JSON z modelem i wersją telefonu,
+   ustawieniami kanału, głośnością/mute alarmów, bieżącym DND i stanem odbiornika.
+   Kopia pomija tokeny, dane osób, URI dźwięku i surowe błędy. Po nieudanym pełnym
+   odczycie aplikacja nie eksportuje poprzedniego snapshotu jako aktualnego.
+   Na realme 9 wykonaj po jednej próbie w trybie normalnym, cichym bez DND i z DND;
+   po każdej zapisz obserwację dźwięku/wibracji i skopiuj diagnostykę.
 
 W tym samym widoku ustawisz wyjątek oszczędzania baterii i włączysz lub wyłączysz
 odbiór Pushy. Token przypisuje się automatycznie do backendu. Rozwijana
@@ -205,7 +216,52 @@ sprawdzane oddzielnie; sam przyznany dostęp nie jest gwarancją dźwięku.
 W aktywnym DND aplikacja zachowawczo sprawdza także dopuszczenie alarmów w polityce
 systemowej. Nie zmienia globalnej głośności, trybu dzwonka ani polityki DND.
 
-Wibracja zwykłego powiadomienia jest w trybie cichym blokowana przez Androida.
+Na realme 9 (RMX3521, Android 14) potwierdzono dodatkowe przełączniki **Dzwonek**
+i **Wibracja** dla całej aplikacji. Ich wyłączenie pozostawia powiadomienia widoczne,
+ale wycisza sygnalizację także bez DND. Publiczne `getNotificationChannel()`
+i `getNotificationChannels()` zwracają wtedy efektywny stan: brak dźwięku,
+atrybutów audio i wibracji. Jednocześnie `dumpsys notification` nadal pokazuje
+zapisany dźwięk i wzór wibracji kanału. To nie jest powód do odtwarzania kanału
+ani ignorowania odczytu API. Włączenie obu opcji przywróciło sygnalizację i odczyty;
+interfejs kieruje do ustawień powiadomień całej aplikacji przed kategorią alarmów.
+Próba użytkownika po włączeniu tych opcji potwierdziła dźwięk, wibracje
+i powiadomienie zarówno w trybie normalnym, jak i przy wyciszeniu dzwonka
+oraz aktywnym „Nie przeszkadzać” z dopuszczonymi alarmami i wyjątkiem kanału.
+Ten wynik dotyczy tego urządzenia i konfiguracji, nie pozostałych producentów.
+
+22 października 2026 użytkownik przetestował również realme 12 Pro+ 5G
+z Androidem 16 i realme UI 7.0, instalując ręcznie aktualne APK testowe.
+Zgłosił poprawne działanie i brak napotkanych problemów. Nie były potrzebne
+dodatkowe zmiany kodu dla tego modelu.
+
+22 października 2026 zgłoszono udany test Pixel 9 Pro XL, Android 17 (API 37).
+Tester potwierdził zrozumiałe prowadzenie przez ustawienia oraz słyszalny alarm
+na wyciszonym telefonie. Przy niskim ustawieniu głośności alarmów sygnał był cichy,
+a po zwiększeniu głośności wrócił do zwykłego poziomu. Osobna próba po włączeniu
+„Nie przeszkadzać” również została zgłoszona jako udana.
+Eksport diagnostyki potwierdza odbiór przez Pushy i przekazanie powiadomienia
+Androidowi (`lastDeliveryResult=displayed`); `localTest=not_run` dotyczy wyłącznie
+osobnego testu lokalnego. Kanał miał włączony dźwięk i wibracje, `USAGE_ALARM`,
+ważność 3 i wyjątek DND, przy nieprzyznanym specjalnym dostępie DND.
+W chwili eksportu telefon był wyciszony, głośność alarmów wynosiła 7/7,
+a „Nie przeszkadzać” było wyłączone. Wynik próby z tym trybem pochodzi z relacji
+testera. Relacja nie potwierdza osobno fizycznych wibracji ani blokady ekranu.
+
+Na REDMI Note 15 (2510DRA23E, Android 16, HyperOS 3.0.302.0) lokalna próba
+działała z dźwiękiem przy niewyciszonym telefonie, ale w trybie cichym dawała
+tylko powiadomienie i wibracje. Kanał, dźwięk aplikacji i głośność alarmów były
+włączone; DND było wyłączone. Na sprawdzonych ekranach systemu nie znaleziono
+wyjątku trybu cichego. Problem pozostaje nierozwiązany; badanie opisano w
+[notatce Xiaomi / HyperOS](../docs/xiaomi-hyperos-settings-research.md).
+
+23 października 2026 użytkownik zgłosił podobny wynik na Samsungu Galaxy S23
+(SM-S911B, Android 16): w zwykłym trybie dźwięk jest słyszalny, a po wyciszeniu
+pozostają powiadomienie i wibracje. Eksport wskazuje profil Vibrate (ringerMode=1),
+DND wyłączone, dźwięk kanału włączony i głośność alarmów 73%. Problem pozostaje
+nierozwiązany. Porównanie urządzeń i zakres potwierdzonych prób opisuje
+[zestawienie testów telefonów](../docs/android-alarm-device-tests.md).
+
+Wibracja zwykłego powiadomienia może być w trybie cichym blokowana przez system.
 Dlatego lokalny test dodatkowo używa bezpośrednio `Vibrator` z przeznaczeniem
 `USAGE_ALARM`. Silnik wibracji dostaje maksymalną żądaną amplitudę `255`, jeśli
 urządzenie obsługuje sterowanie amplitudą; w pozostałych przypadkach używany jest
@@ -221,7 +277,8 @@ przycisk zatrzymania, odrzucenie powiadomienia i zakończenie aktywności równi
 zatrzymują wibrację. Przy zamknięciu konfiguracji dźwięk systemowego powiadomienia
 może dokończyć swój krótki sygnał; jego natychmiastowe zatrzymanie zapewnia usunięcie
 powiadomienia. To mechanizm lokalnej próby; nie jest dowodem działania w tle po push.
-Wyłączona wibracja kanału nadal blokuje uruchomienie lokalnego testu.
+Wyłączona wibracja kanału lub brak sprzętu nie blokują testu powiadomienia;
+dodatkowa wibracja uruchamia się tylko przy potwierdzonych warunkach jej działania.
 
 Sprawdź osobno zwykły tryb, wyciszony dzwonek i DND na fizycznym urządzeniu.
 Samo wywołanie API nie potwierdza fizycznej wibracji. Powtarzanie testów bardzo szybko

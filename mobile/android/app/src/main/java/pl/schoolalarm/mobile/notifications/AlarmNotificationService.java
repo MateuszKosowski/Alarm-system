@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -15,9 +16,12 @@ import android.os.Build;
 import android.os.Vibrator;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import pl.schoolalarm.mobile.MainActivity;
 import pl.schoolalarm.mobile.R;
@@ -49,39 +53,115 @@ public final class AlarmNotificationService {
 
     public Map<String, Object> getStatus() {
         Map<String, Object> status = emptyStatus();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || manager == null || audio == null) {
+        List<String> readErrors = new ArrayList<>();
+        status.put("readErrors", readErrors);
+        status.put("manufacturer", Build.MANUFACTURER);
+        status.put("model", Build.MODEL);
+        status.put("androidVersion", Build.VERSION.RELEASE);
+        status.put("sdkInt", Build.VERSION.SDK_INT);
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            status.put("appVersion", info.versionName);
+            status.put("appBuild", Long.toString(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? info.getLongVersionCode() : info.versionCode));
+        } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+            addReadError(readErrors, "deviceInfo");
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return status;
         }
-        boolean policyAccess = manager.isNotificationPolicyAccessGranted();
-        NotificationChannel alarmChannel = manager.getNotificationChannel(CHANNEL_ID);
-        if (policyAccess && alarmChannel == null) {
-            alarmChannel = createChannel();
-        }
-
-        boolean soundEnabled = alarmChannel != null && alarmChannel.getSound() != null
-                && alarmChannel.getAudioAttributes() != null
-                && alarmChannel.getAudioAttributes().getUsage() == AudioAttributes.USAGE_ALARM;
-        Vibrator vibrator = context.getSystemService(Vibrator.class);
-        int interruptionFilter = manager.getCurrentInterruptionFilter();
-
         status.put("supported", true);
-        status.put("notificationsEnabled", notificationsEnabled());
-        status.put("policyAccessGranted", policyAccess);
-        status.put("channelCreated", alarmChannel != null);
-        status.put("channelEnabled", alarmChannel != null
-                && alarmChannel.getImportance() >= NotificationManager.IMPORTANCE_HIGH);
-        status.put("channelBypassesDnd", alarmChannel != null && alarmChannel.canBypassDnd());
-        status.put("soundEnabled", soundEnabled);
-        status.put("vibrationEnabled", alarmChannel != null && alarmChannel.shouldVibrate());
-        status.put("hasVibrator", vibrator != null && vibrator.hasVibrator());
-        status.put("alarmVolume", audio.getStreamVolume(AudioManager.STREAM_ALARM));
-        status.put("alarmVolumeMax", audio.getStreamMaxVolume(AudioManager.STREAM_ALARM));
-        status.put("interruptionFilter", interruptionFilter);
-        status.put("ringerSilent", audio.getRingerMode() == AudioManager.RINGER_MODE_SILENT);
-        status.put("dndBlocksAlarm", dndBlocksAlarm(interruptionFilter, alarmChannel));
-        status.put("channelConfigurationFingerprint",
-                alarmChannel == null ? null : configurationFingerprint(alarmChannel));
+        status.put("dndReason", "policy_unavailable");
+        status.put("notificationsEnabled", read(readErrors, "notificationsEnabled", this::notificationsEnabled));
+        if (manager != null) {
+            status.put("policyAccessGranted", read(readErrors, "policyAccessGranted",
+                    manager::isNotificationPolicyAccessGranted));
+            NotificationChannel alarmChannel = read(readErrors, "channel", () -> {
+                NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+                // Creating a channel does not require notification policy access.
+                return existing == null ? createChannel() : existing;
+            });
+            if (alarmChannel != null) {
+                try {
+                    // OEMs can apply app-wide sound/vibration switches to these returned values.
+                    // Keep the effective public API state; persisted channel defaults may differ.
+                    AudioAttributes attributes = alarmChannel.getAudioAttributes();
+                    status.put("channelCreated", true);
+                    status.put("channelImportance", alarmChannel.getImportance());
+                    status.put("channelEnabled", alarmChannel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+                    status.put("channelBypassesDnd", alarmChannel.canBypassDnd());
+                    status.put("soundEnabled", alarmChannel.getSound() != null);
+                    status.put("soundUsage", attributes == null ? null : attributes.getUsage());
+                    status.put("soundContentType", attributes == null ? null : attributes.getContentType());
+                    status.put("vibrationEnabled", alarmChannel.shouldVibrate());
+                } catch (RuntimeException unavailable) {
+                    addReadError(readErrors, "channel");
+                }
+                // Fingerprinting is optional and must not invalidate a readable, enabled channel.
+                status.put("channelConfigurationFingerprint", read(readErrors, "channelFingerprint",
+                        () -> configurationFingerprint(alarmChannel)));
+            } else {
+                addReadError(readErrors, "channel");
+            }
+            Integer filter = read(readErrors, "dndPolicy", manager::getCurrentInterruptionFilter);
+            if (filter != null) status.put("interruptionFilter", filter);
+            Boolean alarmsAllowed = null;
+            if (filter != null && filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                alarmsAllowed = read(readErrors, "dndPolicy", () -> {
+                    // The consolidated active policy is readable independently of policy access on API 30+.
+                    NotificationManager.Policy policy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            ? manager.getConsolidatedNotificationPolicy() : manager.getNotificationPolicy();
+                    return policy == null ? null : (policy.priorityCategories
+                            & NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS) != 0;
+                });
+            }
+            AlarmSettingsState.DndAssessment dnd = AlarmSettingsState.assessDnd(
+                    filter == null ? NotificationManager.INTERRUPTION_FILTER_UNKNOWN : filter,
+                    Build.VERSION.SDK_INT, alarmsAllowed);
+            status.put("dndAllowance", dnd.allowance);
+            status.put("dndReason", dnd.reason);
+            // Compatibility only: unknown must not be reported as a confirmed block.
+            status.put("dndBlocksAlarm", "blocked".equals(dnd.allowance));
+        } else {
+            addReadError(readErrors, "notificationsEnabled");
+            addReadError(readErrors, "policyAccessGranted");
+            addReadError(readErrors, "channel");
+            addReadError(readErrors, "dndPolicy");
+        }
+        status.put("hasVibrator", read(readErrors, "vibrator", () -> {
+            Vibrator vibrator = context.getSystemService(Vibrator.class);
+            return vibrator != null && vibrator.hasVibrator();
+        }));
+        if (audio != null) {
+            status.put("alarmVolume", read(readErrors, "alarmVolume",
+                    () -> audio.getStreamVolume(AudioManager.STREAM_ALARM)));
+            status.put("alarmVolumeMax", read(readErrors, "alarmVolume",
+                    () -> audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)));
+            status.put("alarmStreamMuted", read(readErrors, "alarmStreamMuted",
+                    () -> audio.isStreamMute(AudioManager.STREAM_ALARM)));
+            Integer ringerMode = read(readErrors, "ringerMode", audio::getRingerMode);
+            status.put("ringerMode", ringerMode);
+            status.put("ringerSilent", ringerMode == null ? null : ringerMode == AudioManager.RINGER_MODE_SILENT);
+        } else {
+            addReadError(readErrors, "alarmVolume");
+            addReadError(readErrors, "alarmStreamMuted");
+            addReadError(readErrors, "ringerMode");
+        }
         return status;
+    }
+
+    private static <T> T read(List<String> errors, String code, Supplier<T> operation) {
+        try {
+            return operation.get();
+        } catch (RuntimeException unavailable) {
+            addReadError(errors, code);
+            return null;
+        }
+    }
+
+    private static void addReadError(List<String> errors, String code) {
+        if (!errors.contains(code)) errors.add(code);
     }
 
     private String configurationFingerprint(NotificationChannel alarmChannel) {
@@ -108,16 +188,20 @@ public final class AlarmNotificationService {
     }
 
     public boolean channelExists() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null
-                && manager.getNotificationChannel(CHANNEL_ID) != null;
+        try {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null
+                    && manager.getNotificationChannel(CHANNEL_ID) != null;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private NotificationChannel createChannel() {
         NotificationChannel alarmChannel = new NotificationChannel(CHANNEL_ID,
                 "Alarmy szkolne", NotificationManager.IMPORTANCE_HIGH);
         alarmChannel.setDescription("Alarmy szkolne i lokalna próba dźwięku oraz wibracji.");
-        // The user enables the DND exception in this channel's system settings.
-        // Never request it during status reads or overwrite an existing channel.
+        // DND exceptions remain under the user's control in the system settings.
+        // Never request a bypass or overwrite an existing channel during status reads.
         alarmChannel.setBypassDnd(false);
         alarmChannel.setSound(Uri.parse("android.resource://" + context.getPackageName()
                         + "/raw/school_alarm_test"),
@@ -132,43 +216,9 @@ public final class AlarmNotificationService {
         return manager.getNotificationChannel(CHANNEL_ID);
     }
 
-    private boolean dndBlocksAlarm(int interruptionFilter, NotificationChannel alarmChannel) {
-        if (interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
-                || interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS) {
-            return false;
-        }
-        if (interruptionFilter != NotificationManager.INTERRUPTION_FILTER_PRIORITY
-                || !manager.isNotificationPolicyAccessGranted()) {
-            return true;
-        }
-
-        NotificationManager.Policy policy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                ? manager.getConsolidatedNotificationPolicy() : manager.getNotificationPolicy();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // Channel bypass does not prove the alarm audio stream is permitted by the active mode.
-            return (policy.priorityCategories & NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS) == 0;
-        }
-        return alarmChannel == null || !alarmChannel.canBypassDnd();
-    }
-
-    private boolean isReady(Map<String, Object> status) {
-        return Boolean.TRUE.equals(status.get("supported"))
-                && Boolean.TRUE.equals(status.get("notificationsEnabled"))
-                && Boolean.TRUE.equals(status.get("policyAccessGranted"))
-                && Boolean.TRUE.equals(status.get("channelCreated"))
-                && Boolean.TRUE.equals(status.get("channelEnabled"))
-                && Boolean.TRUE.equals(status.get("channelBypassesDnd"))
-                && Boolean.TRUE.equals(status.get("soundEnabled"))
-                && Boolean.TRUE.equals(status.get("vibrationEnabled"))
-                && Boolean.TRUE.equals(status.get("hasVibrator"))
-                && ((Number) status.get("alarmVolume")).intValue() > 0
-                && ((Number) status.get("alarmVolumeMax")).intValue() > 0
-                && !Boolean.TRUE.equals(status.get("dndBlocksAlarm"));
-    }
-
     public Map<String, Object> showTest() {
         Map<String, Object> status = getStatus();
-        if (!isReady(status)) {
+        if (!AlarmSettingsState.canRunTest(status)) {
             throw new NotReadyException(status);
         }
         Intent launchApp = new Intent(context, MainActivity.class)
@@ -196,8 +246,9 @@ public final class AlarmNotificationService {
                 .build();
         // Sound remains owned by the existing channel; only the local vibration test repeats.
         try {
+            testVibration.stop();
             manager.notify(TEST_TAG, TEST_NOTIFICATION_ID, notification);
-            testVibration.start();
+            if (AlarmSettingsState.vibrationAllowed(status)) testVibration.start();
         } catch (RuntimeException exception) {
             cancelTest();
             throw exception;
@@ -221,10 +272,7 @@ public final class AlarmNotificationService {
             return "channel_disabled";
         }
         Map<String, Object> status = getStatus();
-        boolean audible = Boolean.TRUE.equals(status.get("soundEnabled"))
-                && alarmChannel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
-                && ((Number) status.get("alarmVolume")).intValue() > 0
-                && !Boolean.TRUE.equals(status.get("dndBlocksAlarm"));
+        boolean audible = AlarmSettingsState.audioReady(status);
         String text = "Alarm testowy — " + message;
         PendingIntent contentIntent = PendingIntent.getActivity(context, PUSH_TEST_NOTIFICATION_ID,
                 new Intent(context, MainActivity.class)
@@ -245,9 +293,7 @@ public final class AlarmNotificationService {
                 .build();
         manager.notify(PUSH_TEST_TAG, PUSH_TEST_NOTIFICATION_ID, notification);
         // Respect the channel's vibration setting. The effect is finite even during deep sleep.
-        if (alarmChannel.shouldVibrate()
-                && alarmChannel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
-                && !Boolean.TRUE.equals(status.get("dndBlocksAlarm"))) {
+        if (AlarmSettingsState.vibrationAllowed(status)) {
             try {
                 testVibration.stop();
                 AndroidPushTestVibration.play(context);
@@ -269,9 +315,7 @@ public final class AlarmNotificationService {
             return "channel_disabled";
         }
         Map<String, Object> settings = getStatus();
-        boolean audible = Boolean.TRUE.equals(settings.get("soundEnabled"))
-                && ((Number) settings.get("alarmVolume")).intValue() > 0
-                && !Boolean.TRUE.equals(settings.get("dndBlocksAlarm"));
+        boolean audible = AlarmSettingsState.audioReady(settings);
         PendingIntent open = PendingIntent.getActivity(context, alarmId.hashCode(),
                 new Intent(context, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -291,8 +335,7 @@ public final class AlarmNotificationService {
                 .setShowWhen(true)
                 .build();
         manager.notify("school_alarm_" + alarmId, 0, notification);
-        if (!cancelled && channel.shouldVibrate()
-                && !Boolean.TRUE.equals(settings.get("dndBlocksAlarm"))) {
+        if (!cancelled && AlarmSettingsState.vibrationAllowed(settings)) {
             try { AndroidPushTestVibration.play(context); }
             catch (RuntimeException failure) { audible = false; }
         } else if (cancelled) {
@@ -341,16 +384,25 @@ public final class AlarmNotificationService {
         status.put("policyAccessGranted", false);
         status.put("channelCreated", false);
         status.put("channelEnabled", false);
+        status.put("channelImportance", null);
         status.put("channelBypassesDnd", false);
         status.put("soundEnabled", false);
         status.put("vibrationEnabled", false);
         status.put("hasVibrator", false);
-        status.put("alarmVolume", 0);
-        status.put("alarmVolumeMax", 0);
+        status.put("soundUsage", null);
+        status.put("soundContentType", null);
+        status.put("alarmVolume", null);
+        status.put("alarmVolumeMax", null);
+        status.put("alarmStreamMuted", null);
         status.put("interruptionFilter", NotificationManager.INTERRUPTION_FILTER_UNKNOWN);
-        status.put("ringerSilent", false);
-        status.put("dndBlocksAlarm", true);
+        status.put("ringerSilent", null);
+        status.put("ringerMode", null);
+        status.put("dndBlocksAlarm", false);
+        status.put("dndAllowance", "unknown");
+        status.put("dndReason", "unsupported");
         status.put("channelConfigurationFingerprint", null);
+        status.put("appVersion", null);
+        status.put("appBuild", null);
         return status;
     }
 }

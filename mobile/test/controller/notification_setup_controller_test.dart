@@ -21,21 +21,13 @@ void main() {
   });
 
   test(
-    'Every missing required Android setting disables configuration',
+    'Only missing notification prerequisites prevent the local test',
     () async {
       final blocked = <NotificationSettings>[
         const NotificationSettings(),
         _settings(notificationsEnabled: false),
-        _settings(policyAccessGranted: false),
-        _settings(channelBypassesDnd: false),
         _settings(channelCreated: false),
         _settings(channelEnabled: false),
-        _settings(soundEnabled: false),
-        _settings(vibrationEnabled: false),
-        _settings(hasVibrator: false),
-        _settings(alarmVolume: 0),
-        _settings(alarmVolumeMax: 0),
-        _settings(interruptionFilter: 3),
       ];
 
       for (final settings in blocked) {
@@ -52,6 +44,53 @@ void main() {
         expect(controller.busy, isFalse);
         controller.dispose();
       }
+    },
+  );
+
+  test(
+    'Audio restrictions allow a test without confirming configuration',
+    () async {
+      for (final settings in [
+        _settings(soundEnabled: false),
+        _settings(alarmVolume: 0),
+        _settings(alarmVolumeMax: 0),
+        _settings(interruptionFilter: 3),
+        _settings(interruptionFilter: 2),
+      ]) {
+        final service = _FakeNotificationService(settings);
+        final controller = NotificationSetupController(service);
+
+        await controller.runTest();
+
+        expect(service.showCalls, 1);
+        expect(controller.testSent, isTrue);
+        expect(controller.lastTestAt, isNotNull);
+        expect(controller.configured, isFalse);
+        expect(controller.error, isNull);
+        controller.dispose();
+      }
+    },
+  );
+
+  test(
+    'Policy access, channel bypass and vibration are separate from audio',
+    () async {
+      final service = _FakeNotificationService(
+        _settings(
+          policyAccessGranted: false,
+          channelBypassesDnd: false,
+          vibrationEnabled: false,
+          hasVibrator: false,
+        ),
+      );
+      final controller = NotificationSetupController(service);
+      addTearDown(controller.dispose);
+
+      await controller.runTest();
+
+      expect(controller.configured, isTrue);
+      expect(controller.testSent, isTrue);
+      expect(service.showCalls, 1);
     },
   );
 
@@ -115,6 +154,7 @@ void main() {
       service.statusFailure = StateError('Status unavailable.');
       await controller.refresh();
       expect(controller.settings, isNull);
+      expect(controller.statusUnavailable, isTrue);
       expect(controller.configured, isFalse);
       expect(controller.testSent, isFalse);
       expect(controller.error, isNotNull);
@@ -122,6 +162,7 @@ void main() {
       service.statusFailure = null;
       await controller.refresh();
       expect(controller.configured, isTrue);
+      expect(controller.statusUnavailable, isFalse);
       expect(controller.error, isNull);
       expect(service.showCalls, 1);
     },
@@ -192,7 +233,10 @@ void main() {
     await controller.runTest();
     expect(controller.testSent, isTrue);
     final readsBefore = service.statusCalls;
-    service.settings = _settings(channelBypassesDnd: false);
+    service.settings = _settings(
+      channelBypassesDnd: false,
+      interruptionFilter: 2,
+    );
 
     await controller.openDndExceptionSettings();
 
@@ -207,7 +251,9 @@ void main() {
     'A DND settings launch failure is reported without confirming readiness',
     () async {
       final service =
-          _FakeNotificationService(_settings(channelBypassesDnd: false))
+          _FakeNotificationService(
+              _settings(channelBypassesDnd: false, interruptionFilter: 2),
+            )
             ..dndExceptionFailure = const NotificationFailure(
               'Nie można otworzyć ustawień.',
             );
@@ -286,21 +332,24 @@ void main() {
     expect(service.cancelCalls, 1);
   });
 
-  test('Settings blocked while posting invalidate configuration', () async {
-    final service = _FakeNotificationService(_settings())
-      ..postResult = Future.value(_settings(soundEnabled: false));
-    final controller = NotificationSetupController(service);
-    addTearDown(controller.dispose);
+  test(
+    'A posted test does not confirm audibility when sound becomes disabled',
+    () async {
+      final service = _FakeNotificationService(_settings())
+        ..postResult = Future.value(_settings(soundEnabled: false));
+      final controller = NotificationSetupController(service);
+      addTearDown(controller.dispose);
 
-    await controller.runTest();
+      await controller.runTest();
 
-    expect(service.showCalls, 1);
-    expect(controller.testSent, isFalse);
-    expect(controller.configured, isFalse);
-    expect(controller.error, isNotNull);
-    expect(service.cancelCalls, 1);
-    expect(service.vibrationStopCalls, 0);
-  });
+      expect(service.showCalls, 1);
+      expect(controller.testSent, isTrue);
+      expect(controller.configured, isFalse);
+      expect(controller.error, isNull);
+      expect(service.cancelCalls, 0);
+      expect(service.vibrationStopCalls, 0);
+    },
+  );
 
   test(
     'A deferred native result after disposal cannot notify or post',
@@ -408,7 +457,7 @@ void main() {
     final pending = controller.runTest();
     await Future<void>.delayed(Duration.zero);
     await controller.stopOnExit();
-    posted.complete(_settings(soundEnabled: false));
+    posted.complete(_settings(notificationsEnabled: false));
     await pending;
 
     expect(service.vibrationStopCalls, 1);
@@ -580,6 +629,9 @@ NotificationSettings _settings({
   alarmVolume: alarmVolume,
   alarmVolumeMax: alarmVolumeMax,
   interruptionFilter: interruptionFilter,
+  channelImportance: 4,
+  soundUsage: 4,
+  alarmStreamMuted: false,
 );
 
 class _FakeNotificationService implements NotificationService {
@@ -642,6 +694,8 @@ class _FakeNotificationService implements NotificationService {
 
   @override
   Future<void> openChannelSettings() async {}
+  @override
+  Future<void> openAppNotificationSettings() async {}
 
   @override
   Future<void> openSoundSettings() async {}

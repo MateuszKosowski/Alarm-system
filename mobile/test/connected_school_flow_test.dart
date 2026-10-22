@@ -106,17 +106,13 @@ void main() {
       push.emit(const PushEvent('network_available'));
       await tester.pumpAndSettle();
       expect(api.calls.length, baseline + 2);
-      tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.paused,
-      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(push.hasListener, isFalse);
       final beforePause = api.calls.length;
       await tester.pump(const Duration(minutes: 2));
       expect(api.calls.length, beforePause);
-      tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(push.hasListener, isTrue);
       expect(api.calls.length, beforePause + 2);
@@ -351,7 +347,7 @@ void main() {
     await tester.ensureVisible(configure);
     await tester.tap(configure);
     await tester.pumpAndSettle();
-    expect(find.text('Powiadomienia i uprawnienia'), findsOneWidget);
+    expect(find.text('Ustaw alarmy szkolne'), findsOneWidget);
     api.handler = (_) =>
         throw const ApiFailure('Dostęp zakończony', status: 401);
     push.status = const PushStatus(
@@ -361,7 +357,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
-    expect(find.text('Powiadomienia i uprawnienia'), findsNothing);
+    expect(find.text('Ustaw alarmy szkolne'), findsNothing);
     expect(store.saved, isNull);
     expect(store.nativeMembership, isNull);
     expect(push.disconnectCalls, 1);
@@ -395,7 +391,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
-      expect(find.text('Powiadomienia i uprawnienia'), findsNothing);
+      expect(find.text('Ustaw alarmy szkolne'), findsNothing);
       expect(store.saved, isNull);
       expect(push.disconnectCalls, 1);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -443,6 +439,8 @@ class _Notifications implements NotificationService {
   Future<void> openDndExceptionSettings() async {}
   @override
   Future<void> openChannelSettings() async {}
+  @override
+  Future<void> openAppNotificationSettings() async {}
   @override
   Future<void> openSoundSettings() async {}
   @override

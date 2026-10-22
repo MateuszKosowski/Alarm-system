@@ -52,7 +52,8 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                     requestPermission(result);
                     break;
                 case "openPolicySettings":
-                    openSettings(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+                    openSettings(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+                            new Intent(Settings.ACTION_SOUND_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
                     result.success(null);
                     break;
                 case "openDndExceptionSettings":
@@ -63,8 +64,12 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                     openChannelSettings();
                     result.success(null);
                     break;
+                case "openAppNotificationSettings":
+                    openAppNotificationSettings();
+                    result.success(null);
+                    break;
                 case "openSoundSettings":
-                    openSettings(new Intent(Settings.ACTION_SOUND_SETTINGS));
+                    openSettings(new Intent(Settings.ACTION_SOUND_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
                     result.success(null);
                     break;
                 case "showTest":
@@ -84,7 +89,7 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
         } catch (ActivityNotFoundException exception) {
             result.error("settings_unavailable", "Telefon nie udostępnia tego ekranu ustawień.", null);
         } catch (AlarmNotificationService.NotReadyException exception) {
-            result.error("not_ready", "Sprawdź uprawnienia i ustawienia alarmów przed próbą.",
+            result.error("not_ready", "Włącz powiadomienia aplikacji i kanał alarmów przed próbą.",
                     exception.getStatus());
         } catch (SecurityException exception) {
             finishPermissionRequest(result);
@@ -145,7 +150,8 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && service.channelExists()) {
             openSettings(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmNotificationService.CHANNEL_ID));
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmNotificationService.CHANNEL_ID),
+                    appNotificationSettingsIntent(), appDetailsIntent(), new Intent(Settings.ACTION_SETTINGS));
         } else {
             openAppNotificationSettings();
         }
@@ -153,36 +159,33 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
 
     private void openAppNotificationSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            openSettings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()));
+            openSettings(appNotificationSettingsIntent(), appDetailsIntent(), new Intent(Settings.ACTION_SETTINGS));
         } else {
-            openSettings(appDetailsIntent());
+            openSettings(appDetailsIntent(), new Intent(Settings.ACTION_SETTINGS));
         }
     }
 
     private void openDndExceptionSettings() {
         // Ask Android for its own exception editor; OEMs can place it in different menus.
-        try {
-            activity.startActivity(new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS));
-        } catch (ActivityNotFoundException | SecurityException unavailable) {
-            try {
-                activity.startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));
-            } catch (ActivityNotFoundException | SecurityException soundUnavailable) {
-                activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
-            }
-        }
+        openSettings(new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS),
+                new Intent(Settings.ACTION_SOUND_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
     }
 
-    private void openSettings(Intent preferred) {
-        try {
-            activity.startActivity(preferred);
-        } catch (ActivityNotFoundException exception) {
+    private void openSettings(Intent... choices) {
+        for (Intent choice : choices) {
             try {
-                activity.startActivity(appDetailsIntent());
-            } catch (ActivityNotFoundException secondException) {
-                activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
+                activity.startActivity(choice);
+                return;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                // OEMs may remove or protect a public settings entry point; try the next one.
             }
         }
+        throw new ActivityNotFoundException("No accessible settings activity.");
+    }
+
+    private Intent appNotificationSettingsIntent() {
+        return new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
     }
 
     private Intent appDetailsIntent() {

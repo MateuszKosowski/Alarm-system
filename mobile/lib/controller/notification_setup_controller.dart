@@ -12,6 +12,8 @@ class NotificationSetupController extends ChangeNotifier {
   NotificationSettings? settings;
   bool busy = false;
   bool testSent = false;
+  bool statusUnavailable = true;
+  DateTime? lastTestAt;
   String? error;
   bool _disposed = false;
   bool _refreshPending = false;
@@ -21,16 +23,18 @@ class NotificationSetupController extends ChangeNotifier {
   Future<void>? _exitVibrationStop;
 
   /// Reflects Android's settings, independently of running a local test.
-  bool get configured => settings?.ready == true;
+  bool get configured => !statusUnavailable && settings?.ready == true;
 
   void _clearTest() {
     testSent = false;
+    lastTestAt = null;
   }
 
   void _acceptStatus(NotificationSettings value) {
     if (_disposed) return;
     if (settings?.fingerprint != value.fingerprint) _clearTest();
     settings = value;
+    statusUnavailable = false;
   }
 
   bool _isCurrent(int requestId) =>
@@ -74,6 +78,7 @@ class NotificationSetupController extends ChangeNotifier {
       if (_isCurrent(requestId)) {
         // An old successful snapshot cannot confirm the current configuration.
         settings = null;
+        statusUnavailable = true;
         _clearTest();
       }
       if (failure is NotificationFailure) {
@@ -112,6 +117,8 @@ class NotificationSetupController extends ChangeNotifier {
       _changeSettings(_service.openPolicySettings);
   Future<void> openDndExceptionSettings() =>
       _changeSettings(_service.openDndExceptionSettings);
+  Future<void> openAppNotificationSettings() =>
+      _changeSettings(_service.openAppNotificationSettings);
   Future<void> openChannelSettings() =>
       _changeSettings(_service.openChannelSettings);
   Future<void> openSoundSettings() =>
@@ -122,9 +129,9 @@ class NotificationSetupController extends ChangeNotifier {
     final status = await _getStatus(requestId);
     if (!_isCurrent(requestId)) return;
     _acceptStatus(status);
-    if (settings?.ready != true) {
+    if (settings?.canRunTest != true) {
       throw const NotificationFailure(
-        'Najpierw popraw ustawienia oznaczone jako wymagające uwagi.',
+        'Do próby powiadomienia włącz powiadomienia aplikacji i kanał „Alarmy szkolne”.',
       );
     }
     // The native call can finish after this route has already been closed.
@@ -137,7 +144,7 @@ class NotificationSetupController extends ChangeNotifier {
       rethrow;
     }
     if (!_isCurrent(requestId)) {
-      if (postedStatus.ready) {
+      if (postedStatus.canRunTest) {
         await _stopVibrationQuietly();
       } else {
         await _cancelQuietly();
@@ -145,7 +152,8 @@ class NotificationSetupController extends ChangeNotifier {
       return;
     }
     _acceptStatus(postedStatus);
-    testSent = postedStatus.ready;
+    testSent = postedStatus.canRunTest;
+    if (testSent) lastTestAt = DateTime.now();
     if (!testSent) {
       await _cancelQuietly();
       throw const NotificationFailure(
@@ -180,7 +188,10 @@ class NotificationSetupController extends ChangeNotifier {
     }
   }
 
-  Future<void> cancelTest() => _run((_) => _cancelNativeTest());
+  Future<void> cancelTest() => _run((_) async {
+    await _cancelNativeTest();
+    _clearTest();
+  });
 
   /// Stops test vibration on exit and keeps the system notification available.
   Future<void> stopOnExit() {

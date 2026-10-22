@@ -9,6 +9,7 @@ abstract interface class NotificationService {
   Future<void> openPolicySettings();
   Future<void> openDndExceptionSettings();
   Future<void> openChannelSettings();
+  Future<void> openAppNotificationSettings();
   Future<void> openSoundSettings();
   Future<NotificationSettings> showTest();
   Future<void> stopTestVibration();
@@ -43,7 +44,7 @@ class AndroidNotificationService implements NotificationService {
     } on PlatformException catch (error) {
       throw NotificationFailure(
         switch (error.code) {
-          'not_ready' => 'Ustawienia telefonu blokują pełny test. Sprawdź uprawnienia, dźwięk alarmów i „Nie przeszkadzać”.',
+          'not_ready' => 'Do próby powiadomienia włącz powiadomienia aplikacji i kanał „Alarmy szkolne”.',
           'request_in_progress' => 'Dokończ poprzednią prośbę o uprawnienia.',
           'settings_unavailable' => 'Nie można otworzyć tego ekranu. Sprawdź ustawienia AlarmSystem ręcznie w ustawieniach telefonu.',
           _ => 'Nie udało się wykonać tej operacji. Odśwież ustawienia i spróbuj ponownie.',
@@ -86,6 +87,10 @@ class AndroidNotificationService implements NotificationService {
   @override
   Future<void> openChannelSettings() async =>
       _invoke<void>('openChannelSettings');
+
+  @override
+  Future<void> openAppNotificationSettings() async =>
+      _invoke<void>('openAppNotificationSettings');
 
   @override
   Future<void> openSoundSettings() async => _invoke<void>('openSoundSettings');

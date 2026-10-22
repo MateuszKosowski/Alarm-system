@@ -12,8 +12,60 @@ import 'package:mobile/screens/notification_setup_screen.dart';
 import 'package:mobile/service/notification_service.dart';
 import 'package:mobile/service/push_notification_service.dart';
 import 'package:mobile/widgets/onboarding_layout.dart';
+import 'package:mobile/widgets/push_setup_section.dart';
 
 void main() {
+  testWidgets(
+    'The receiver card explains the next step without technical rows',
+    (tester) async {
+      final service = _FakePushService();
+      final controller = PushConnectionController(service);
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+
+      final card = find.byType(PushSetupSection);
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text('3. Odbieraj przy zablokowanym ekranie'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text('Włącz odbieranie alarmów'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('Pozwól działać w tle')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.textContaining('optymalizacji baterii'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.textContaining('Usługa odbioru'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.textContaining('zarejestrowane'),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
   for (final registered in [false, true]) {
     testWidgets(
       'An opted-in phone can explicitly retry when ${registered ? 'its service stopped' : 'registration is missing'}',
@@ -31,13 +83,14 @@ void main() {
         addTearDown(controller.dispose);
         await _open(tester, controller);
 
-        expect(find.text('Ponów odbiór'), findsOneWidget);
+        expect(find.text('Spróbuj ponownie'), findsOneWidget);
+        expect(find.text('Wymaga sprawdzenia'), findsOneWidget);
         expect(find.byKey(const Key('push-disconnect-button')), findsOneWidget);
         expect(service.calls, ['status']);
         await _tap(tester, 'push-reconnect-button');
 
         expect(service.calls, ['status', 'connect']);
-        expect(find.text('Urządzenie zarejestrowane'), findsOneWidget);
+        expect(find.text('Odbieranie włączone'), findsOneWidget);
         expect(find.byKey(const Key('push-reconnect-button')), findsNothing);
         expect(find.byKey(const Key('push-disconnect-button')), findsOneWidget);
       },
@@ -52,7 +105,7 @@ void main() {
       addTearDown(controller.dispose);
       await _open(tester, controller);
 
-      expect(find.text('Odbiór wyłączony'), findsOneWidget);
+      expect(find.text('Odbieranie wyłączone'), findsOneWidget);
       expect(service.calls, ['status']);
       expect(find.byKey(const Key('push-connect-button')), findsOneWidget);
       expect(find.byKey(const Key('push-device-token')), findsNothing);
@@ -70,7 +123,7 @@ void main() {
     await _open(tester, controller);
     await _openDiagnostics(tester);
 
-    expect(find.text('Urządzenie zarejestrowane'), findsOneWidget);
+    expect(find.text('Odbieranie włączone'), findsOneWidget);
     expect(find.text('Token ukryty'), findsOneWidget);
     expect(
       find.textContaining('nie potwierdzają dostarczenia alarmu.'),
@@ -154,6 +207,13 @@ void main() {
         find.byKey(const Key('push-notification-settings-button')),
         findsNothing,
       );
+      expect(
+        find.descendant(
+          of: find.byType(PushSetupSection),
+          matching: find.text('Najpierw włącz powiadomienia powyżej.'),
+        ),
+        findsOneWidget,
+      );
       await _tap(tester, 'notification-permission-button');
       expect(notifications.permissionCalls, 1);
       expect(service.calls, ['status', 'status']);
@@ -208,11 +268,11 @@ void main() {
       await _open(tester, controller);
       await _tap(tester, 'push-connect-button');
       expect(service.calls, ['status', 'connect']);
-      expect(find.text('Urządzenie zarejestrowane'), findsOneWidget);
+      expect(find.text('Odbieranie włączone'), findsOneWidget);
 
       await _tap(tester, 'push-disconnect-button');
       expect(service.calls, ['status', 'connect', 'disconnect']);
-      expect(find.text('Odbiór wyłączony'), findsOneWidget);
+      expect(find.text('Odbieranie wyłączone'), findsOneWidget);
     },
   );
 
@@ -262,7 +322,7 @@ void main() {
         find.byKey(const Key('push-battery-settings-button')),
         findsNothing,
       );
-      expect(find.text('Odbiór wyłączony'), findsOneWidget);
+      expect(find.text('Odbieranie wyłączone'), findsOneWidget);
     },
   );
 
@@ -294,8 +354,8 @@ void main() {
       await controller.refresh();
       await tester.pumpAndSettle();
 
-      expect(find.text('Urządzenie zarejestrowane'), findsNothing);
-      expect(find.text('Stan odbioru nieustalony'), findsOneWidget);
+      expect(find.text('Odbieranie włączone'), findsNothing);
+      expect(find.text('Wymaga sprawdzenia'), findsOneWidget);
       expect(find.textContaining('sensitive'), findsNothing);
       expect(
         find.byWidgetPredicate(
@@ -304,6 +364,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('push-copy-token-button')), findsNothing);
+
+      service.failure = null;
+      await _tap(tester, 'push-reconnect-button');
+      expect(service.calls, ['status', 'status', 'status']);
+      expect(find.text('Odbieranie włączone'), findsOneWidget);
     },
   );
 
@@ -359,7 +424,7 @@ void main() {
     await tester.tap(find.byKey(const Key('push-connect-button')));
     await tester.pump();
 
-    expect(find.text('Rejestrowanie telefonu…'), findsNWidgets(2));
+    expect(find.text('Włączanie…'), findsNWidgets(2));
     expect(
       tester
           .widget<ActionButton>(find.byKey(const Key('push-connect-button')))
@@ -369,7 +434,7 @@ void main() {
     expect(service.calls, ['status', 'connect']);
     registration.complete(_registered);
     await tester.pumpAndSettle();
-    expect(find.text('Urządzenie zarejestrowane'), findsOneWidget);
+    expect(find.text('Odbieranie włączone'), findsOneWidget);
   });
 }
 
@@ -405,8 +470,16 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
-Future<void> _openDiagnostics(WidgetTester tester) =>
-    _tap(tester, 'push-diagnostics-section');
+Future<void> _openDiagnostics(WidgetTester tester) async {
+  if (find.byKey(const Key('push-diagnostics-section')).evaluate().isEmpty &&
+      find
+          .byKey(const Key('notification-diagnostics-section'))
+          .evaluate()
+          .isNotEmpty) {
+    await _tap(tester, 'notification-diagnostics-section');
+  }
+  await _tap(tester, 'push-diagnostics-section');
+}
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
@@ -459,6 +532,9 @@ const _ready = NotificationSettings(
   alarmVolume: 5,
   alarmVolumeMax: 7,
   interruptionFilter: 1,
+  channelImportance: 4,
+  soundUsage: 4,
+  alarmStreamMuted: false,
 );
 
 class _FakeNotificationService implements NotificationService {
@@ -487,6 +563,8 @@ class _FakeNotificationService implements NotificationService {
 
   @override
   Future<void> openChannelSettings() async {}
+  @override
+  Future<void> openAppNotificationSettings() async {}
 
   @override
   Future<void> openSoundSettings() async {}

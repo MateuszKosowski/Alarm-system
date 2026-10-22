@@ -1,0 +1,75 @@
+# AlarmSystem — wyniki prób dźwięku na telefonach
+
+Stan: 23 października 2026. Relacje użytkowników i eksporty diagnostyki
+dotyczą wersji testowej 0.1.0 / build 1. Nie są gwarancją dla wszystkich wersji
+systemu, ustawień ani przyszłych alarmów.
+
+Oryginalny [raport Google Deep Research](Notatka%20deep%20research.txt) jest
+materiałem wejściowym użytkownika, zachowanym bez zmian. Jego twierdzenia nie
+stanowią zweryfikowanej specyfikacji; poniższe wyniki opisują rzeczywiste próby.
+
+## Dotychczasowe obserwacje
+
+| Telefon | System | Potwierdzony wynik | Zakres i ograniczenia |
+| --- | --- | --- | --- |
+| realme 9 / RMX3521 | Android 14 | Po włączeniu nadrzędnych opcji „Dzwonek” i „Wibracja” aplikacji działają dźwięk i wibracje. Użytkownik potwierdził także wyciszenie z DND. | Wcześniej te opcje były wyłączone. Nie ma osobno utrwalonego eksportu każdej udanej kombinacji profilu. |
+| realme 12 Pro+ 5G | Android 16, realme UI 7.0 | Użytkownik zgłosił poprawne działanie bez problemów. | Nie podano osobnych wyników i eksportów dla wszystkich profili dźwięku. |
+| Google Pixel 9 Pro XL | Android 17 / API 37 | Dźwięk potwierdzony przy wyciszeniu; osobno zgłoszono udaną próbę z DND. | Eksport: ringerMode=0, DND wyłączone, channelBypassesDnd=true. DND potwierdzono relacją z oddzielnej próby. |
+| REDMI Note 15 / 2510DRA23E | Android 16, HyperOS 3.0.302.0 | Lokalna próba ma dźwięk w zwykłym trybie; przy wyciszeniu tylko powiadomienie i wibracje. | Eksport: ringerMode=1, DND wyłączone, channelBypassesDnd=false. Pełny tryb cichy bez wibracji nie został osobno potwierdzony. |
+| Samsung Galaxy S23 / SM-S911B | Android 16 / API 36 | Użytkownik potwierdził dźwięk w zwykłym trybie; przy wyciszeniu są powiadomienie i wibracje, bez dźwięku. | Eksport: ringerMode=1, DND wyłączone, channelBypassesDnd=false. Dokładnej wersji One UI i rodzaju próby nie podano. Wynik profilu Mute do ustalenia. |
+
+## Interpretacja wyniku Samsunga
+
+Eksport z 22 października 2026, 22:29:21 UTC (23 października, 00:29 czasu
+polskiego) pokazuje włączone powiadomienia, dźwięk i wibracje kanału, ważność 4,
+USAGE_ALARM, głośność alarmów 11/15 (73%), niewyciszony strumień i brak błędów
+odczytu. Specjalny dostęp DND jest przyznany, ale wyjątek kanału wyłączony.
+Zrzut z godziny 00:22 pokazuje wcześniejszy stan bez specjalnego dostępu;
+nie należy traktować ich jako jednoczesnych, sprzecznych odczytów.
+
+`localTest=not_run` oraz brak `lastNotificationPostedAt` i `lastDeliveryResult`
+nie dokumentują konkretnego zdarzenia testowego. Nie podważają relacji
+użytkownika o widocznym powiadomieniu i braku dźwięku. Samo `lastReceivedAt`
+nie wiąże eksportu z konkretną próbą: może dotyczyć innego lub historycznego
+zdarzenia. Lokalna próba nie zapisuje znaczników wysłania powiadomienia push.
+
+`currentSettingsAllowAlarm=true` oznacza spełnienie odczytywanych warunków,
+nie fizyczną słyszalność. Ten wynik wymaga ostrożnego opisu w aplikacji.
+
+## Różnice, których nie można jeszcze utożsamić z przyczyną
+
+- Publiczne wartości profilu: 0 = Silent, 1 = Vibrate, 2 = Normal.
+  Udany eksport Pixela ma 0, a nieudane Xiaomi i Samsunga mają 1.
+  Nie należy więc tłumaczyć całej różnicy wyłącznie producentem.
+- Pixel ma także włączony wyjątek DND kanału, a Xiaomi i Samsung go nie mają.
+  To kolejna różnica, ale DND w porównywanych eksportach jest wyłączone.
+  Nie ma jeszcze dowodu, że ten wyjątek naprawi zwykły profil Vibrate lub Mute.
+- Obecne odtwarzanie pochodzi z kanału powiadomień. Nie przetestowano
+  oddzielnego odtwarzacza alarmowego na Xiaomi ani Samsungu.
+
+## Źródła i zakres ustawień Samsunga
+
+Samsung rozdziela profile Sound, Vibrate i Mute oraz tryb DND.
+[Ustawienia dźwięku, wibracji i powiadomień](https://www.samsung.com/us/support/answer/ANS10002549/)
+
+Wyjątek „Ring even when set to Vibrate or Mute” producent opisuje dla połączeń
+od konkretnego kontaktu. Nie jest to potwierdzony wyjątek dla powiadomień aplikacji.
+[Wyjątki połączeń](https://www.samsung.com/us/support/troubleshoot/TSG10007267/)
+
+„Silence alarms when system sound is off” jest ustawieniem aplikacji Clock.
+Nie ma podstaw do podawania go jako naprawy AlarmSystem.
+[Samsung Clock](https://www.samsung.com/us/support/answer/ANS10002623/)
+
+Nie znaleziono pierwotnej dokumentacji Samsunga gwarantującej, że samo
+USAGE_ALARM w kanale pozwala ominąć profile Vibrate i Mute.
+
+## Najbliższa próba porównawcza
+
+Na S23 porównać ten sam test w profilach Normal, Vibrate i Mute,
+przy wyłączonym DND i pozostałych ustawieniach bez zmian. Normal i Vibrate
+mają już wynik relacjonowany przez użytkownika. Sprawdzenie Mute pozwoli
+ustalić, czy profil Vibrate jest istotną częścią problemu.
+
+Badanie Xiaomi i sprawdzone ekrany opisuje
+[notatka HyperOS](xiaomi-hyperos-settings-research.md).
+Nie wdrożono nowego mechanizmu odtwarzania; wymaga on osobnego eksperymentu.

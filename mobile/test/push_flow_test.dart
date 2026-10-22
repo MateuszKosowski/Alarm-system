@@ -38,7 +38,7 @@ void main() {
     final context = _TestContext();
     await context.open(tester);
     await _tap(tester, 'configure-notifications-button');
-    expect(find.text('Urządzenie zarejestrowane'), findsOneWidget);
+    expect(find.text('Odbieranie włączone'), findsOneWidget);
 
     await _back(tester);
 
@@ -210,6 +210,9 @@ const _ready = NotificationSettings(
   alarmVolume: 5,
   alarmVolumeMax: 7,
   interruptionFilter: 1,
+  channelImportance: 4,
+  soundUsage: 4,
+  alarmStreamMuted: false,
 );
 
 Future<void> _tap(WidgetTester tester, String key) async {
@@ -336,6 +339,8 @@ class _FakeNotificationService implements NotificationService {
 
   @override
   Future<void> openChannelSettings() async {}
+  @override
+  Future<void> openAppNotificationSettings() async {}
 
   @override
   Future<void> openSoundSettings() async {}

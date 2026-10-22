@@ -1,4 +1,6 @@
-/// A snapshot of Android settings, not a receipt for a delivered notification.
+enum AlarmAllowance { allowed, blocked, unknown }
+
+/// A snapshot of Android settings, not proof that an alarm was heard.
 class NotificationSettings {
   const NotificationSettings({
     this.supported = false,
@@ -16,7 +18,23 @@ class NotificationSettings {
     this.interruptionFilter = 0,
     this.dndBlocksAlarmOverride,
     this.channelConfigurationFingerprint = '',
-  });
+    this.channelImportance,
+    this.alarmStreamMuted,
+    this.ringerMode,
+    this.soundUsage,
+    this.soundContentType,
+    AlarmAllowance? dndAllowance,
+    this.dndReason,
+    this.readErrors = const [],
+    this.manufacturer,
+    this.model,
+    this.androidVersion,
+    this.sdkInt,
+    this.appVersion,
+    this.appBuild,
+    // Keep the public argument name separate from the stored raw assessment.
+    // ignore: prefer_initializing_formals
+  }) : _dndAllowance = dndAllowance;
 
   factory NotificationSettings.fromMap(Map<Object?, Object?> values) =>
       NotificationSettings(
@@ -37,6 +55,30 @@ class NotificationSettings {
         dndBlocksAlarmOverride: values['dndBlocksAlarm'] as bool?,
         channelConfigurationFingerprint:
             values['channelConfigurationFingerprint'] as String? ?? '',
+        channelImportance: (values['channelImportance'] as num?)?.toInt(),
+        alarmStreamMuted: values['alarmStreamMuted'] as bool?,
+        ringerMode: (values['ringerMode'] as num?)?.toInt(),
+        soundUsage: (values['soundUsage'] as num?)?.toInt(),
+        soundContentType: (values['soundContentType'] as num?)?.toInt(),
+        dndAllowance: switch (values['dndAllowance']) {
+          'allowed' => AlarmAllowance.allowed,
+          'blocked' => AlarmAllowance.blocked,
+          _ => AlarmAllowance.unknown,
+        },
+        dndReason: values['dndReason'] as String?,
+        readErrors: values['readErrors'] is List
+            ? List<String>.unmodifiable(
+                (values['readErrors'] as List).whereType<String>().where(
+                  _knownReadErrors.contains,
+                ),
+              )
+            : const [],
+        manufacturer: values['manufacturer'] as String?,
+        model: values['model'] as String?,
+        androidVersion: values['androidVersion'] as String?,
+        sdkInt: (values['sdkInt'] as num?)?.toInt(),
+        appVersion: values['appVersion'] as String?,
+        appBuild: values['appBuild']?.toString(),
       );
 
   final bool supported;
@@ -54,24 +96,152 @@ class NotificationSettings {
   final int interruptionFilter;
   final bool? dndBlocksAlarmOverride;
   final String channelConfigurationFingerprint;
+  final int? channelImportance;
+  final bool? alarmStreamMuted;
+  final int? ringerMode;
+  final int? soundUsage;
+  final int? soundContentType;
+  final AlarmAllowance? _dndAllowance;
+  final String? dndReason;
+  final List<String> readErrors;
+  final String? manufacturer;
+  final String? model;
+  final String? androidVersion;
+  final int? sdkInt;
+  final String? appVersion;
+  final String? appBuild;
+
+  static const _knownReadErrors = {
+    'notificationsEnabled',
+    'policyAccessGranted',
+    'channel',
+    'channelFingerprint',
+    'alarmVolume',
+    'alarmStreamMuted',
+    'ringerMode',
+    'dndPolicy',
+    'vibrator',
+    'deviceInfo',
+  };
+
+  static const _knownDndReasons = {
+    'unsupported',
+    'dnd_off',
+    'alarms_only',
+    'total_silence',
+    'alarms_allowed',
+    'alarms_blocked',
+    'alarms_disallowed',
+    'legacy_priority',
+    'policy_unavailable',
+    'filter_unknown',
+    'policy_unsupported',
+    'system_unavailable',
+  };
+
+  /// Failed reads must not turn a default false into a confirmed refusal.
+  bool isKnown(String field) {
+    final group = switch (field) {
+      'channelCreated' ||
+      'channelEnabled' ||
+      'channelBypassesDnd' ||
+      'channelImportance' ||
+      'soundEnabled' ||
+      'soundUsage' ||
+      'soundContentType' ||
+      'vibrationEnabled' => 'channel',
+      'hasVibrator' => 'vibrator',
+      'alarmVolumeMax' => 'alarmVolume',
+      _ => field,
+    };
+    return !readErrors.contains(group);
+  }
 
   // Android: UNKNOWN = 0, ALL = 1, PRIORITY = 2, NONE = 3, ALARMS = 4.
-  bool get dndBlocksAlarm =>
-      dndBlocksAlarmOverride ?? !const [1, 2, 4].contains(interruptionFilter);
+  AlarmAllowance get dndAllowance =>
+      _dndAllowance ??
+      (dndBlocksAlarmOverride == null
+          ? switch (interruptionFilter) {
+              1 || 4 => AlarmAllowance.allowed,
+              3 => AlarmAllowance.blocked,
+              _ => AlarmAllowance.unknown,
+            }
+          : dndBlocksAlarmOverride!
+          ? AlarmAllowance.blocked
+          : AlarmAllowance.allowed);
+
+  bool get dndBlocksAlarm => dndAllowance == AlarmAllowance.blocked;
+
+  /// A user-requested channel test is useful even if its audio is restricted.
+  bool get canRunTest =>
+      supported &&
+      isKnown('notificationsEnabled') &&
+      notificationsEnabled &&
+      isKnown('channelCreated') &&
+      channelCreated &&
+      channelEnabled;
+
+  int? get alarmVolumePercent => !isKnown('alarmVolume') || alarmVolumeMax <= 0
+      ? null
+      : (100 * alarmVolume / alarmVolumeMax).round().clamp(0, 100);
 
   bool get ready =>
-      supported &&
-      notificationsEnabled &&
-      policyAccessGranted &&
-      channelCreated &&
-      channelEnabled &&
-      channelBypassesDnd &&
+      canRunTest &&
+      channelImportance != null &&
+      channelImportance! >= 3 &&
       soundEnabled &&
-      vibrationEnabled &&
-      hasVibrator &&
+      soundUsage == 4 &&
+      isKnown('alarmVolume') &&
       alarmVolume > 0 &&
       alarmVolumeMax > 0 &&
-      !dndBlocksAlarm;
+      isKnown('alarmStreamMuted') &&
+      alarmStreamMuted == false &&
+      dndAllowance == AlarmAllowance.allowed;
+
+  /// Explicit allowlist: no sound URI, token, personal data or raw errors.
+  Map<String, Object?> get diagnosticSnapshot => {
+    'device': {
+      'manufacturer': manufacturer,
+      'model': model,
+      'androidVersion': androidVersion,
+      'sdkInt': sdkInt,
+      'appVersion': appVersion,
+      'appBuild': appBuild,
+    },
+    'configuration': {
+      'supported': supported,
+      'notificationsEnabled': isKnown('notificationsEnabled')
+          ? notificationsEnabled
+          : null,
+      'policyAccessGranted': isKnown('policyAccessGranted')
+          ? policyAccessGranted
+          : null,
+      'channelCreated': isKnown('channelCreated') ? channelCreated : null,
+      'channelEnabled': isKnown('channelEnabled') ? channelEnabled : null,
+      'channelImportance': isKnown('channelImportance')
+          ? channelImportance
+          : null,
+      'channelBypassesDnd': isKnown('channelBypassesDnd')
+          ? channelBypassesDnd
+          : null,
+      'soundEnabled': isKnown('soundEnabled') ? soundEnabled : null,
+      'soundUsage': isKnown('soundUsage') ? soundUsage : null,
+      'soundContentType': isKnown('soundContentType') ? soundContentType : null,
+      'vibrationEnabled': isKnown('vibrationEnabled') ? vibrationEnabled : null,
+      'hasVibrator': isKnown('hasVibrator') ? hasVibrator : null,
+      'alarmVolume': isKnown('alarmVolume') ? alarmVolume : null,
+      'alarmVolumeMax': isKnown('alarmVolume') ? alarmVolumeMax : null,
+      'alarmVolumePercent': alarmVolumePercent,
+      'alarmStreamMuted': isKnown('alarmStreamMuted') ? alarmStreamMuted : null,
+      'ringerMode': isKnown('ringerMode') ? ringerMode : null,
+      'interruptionFilter': interruptionFilter,
+      'dndAllowance': dndAllowance.name,
+      'dndReason': _knownDndReasons.contains(dndReason) ? dndReason : null,
+      'readErrors': readErrors.where(_knownReadErrors.contains).toList(),
+      'canRunTest': canRunTest,
+      'currentSettingsAllowAlarm': ready,
+    },
+  };
 
   /// Identifies a settings snapshot independently of a physical test result.
   String get fingerprint => [
@@ -89,6 +259,14 @@ class NotificationSettings {
     alarmVolumeMax,
     interruptionFilter,
     dndBlocksAlarm,
+    dndAllowance,
+    dndReason,
+    channelImportance,
+    soundUsage,
+    soundContentType,
+    alarmStreamMuted,
+    ringerMode,
+    readErrors.join(','),
     channelConfigurationFingerprint,
   ].join('|');
 }
