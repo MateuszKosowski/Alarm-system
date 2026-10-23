@@ -18,6 +18,12 @@ stanowią zweryfikowanej specyfikacji; poniższe wyniki opisują rzeczywiste pr�
 | REDMI Note 15 / 2510DRA23E | Android 16, HyperOS 3.0.302.0 | Lokalna próba ma dźwięk w zwykłym trybie; przy wyciszeniu tylko powiadomienie i wibracje. | Eksport: ringerMode=1, DND wyłączone, channelBypassesDnd=false. Pełny tryb cichy bez wibracji nie został osobno potwierdzony. |
 | Samsung Galaxy S23 / SM-S911B | Android 16 / API 36 | Użytkownik potwierdził dźwięk w zwykłym trybie; przy wyciszeniu są powiadomienie i wibracje, bez dźwięku. | Eksport: ringerMode=1, DND wyłączone, channelBypassesDnd=false. Dokładnej wersji One UI i rodzaju próby nie podano. Wynik profilu Mute do ustalenia. |
 
+Późniejsza próba build 2 na realme 9 potwierdziła dźwięk zarówno powiadomienia,
+jak i osobnego odtwarzacza w zwykłym trybie, w profilu wibracji oraz przy pełnym
+wyciszeniu z priorytetowym DND dopuszczającym alarmy. Szczegóły i sprawdzenie
+zatrzymania po przejściu na pulpit opisuje
+[wynik eksperymentu build 2](android-alarm-audio-test.md#wynik-fizycznej-próby-realme-9).
+
 ## Interpretacja wyniku Samsunga
 
 Eksport z 22 października 2026, 22:29:21 UTC (23 października, 00:29 czasu

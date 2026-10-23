@@ -26,6 +26,41 @@ Najbardziej rozstrzygający wynik na Samsungu/Xiaomi: zwykła próba jest cicha,
 a „Sprawdź sam dźwięk” jest słyszalne przy tym samym wyciszeniu. Wynik ma
 potwierdzić tester; sam komunikat o zakończeniu próby nie potwierdza dźwięku.
 
+## Wynik fizycznej próby: realme 9
+
+23 października 2026 zainstalowano build 2 jako aktualizację na RMX3521,
+Android 14. Dźwięk obu wariantów użytkownik potwierdził w rozmowie:
+
+| Ustawienia telefonu | Dotychczasowe powiadomienie | Osobny odtwarzacz |
+| --- | --- | --- |
+| Zwykły dźwięk, `ringerMode=2`, DND wyłączone | Słyszalny | Słyszalny |
+| Wyciszenie dzwoneczkiem, `ringerMode=1` (wibracje), DND wyłączone | Słyszalny | Słyszalny |
+| Pełne wyciszenie, `ringerMode=0`, priorytetowe DND z dozwolonymi alarmami | Słyszalny | Słyszalny |
+
+Odsłuch ostatniej pary powtórzono, ponieważ użytkownik nie oceniał pierwszego
+wykonania. Tego pierwszego wykonania nie traktujemy jako potwierdzonego odsłuchu.
+
+Warunki: głośność alarmów 16/16, strumień niewyciszony, włączony wyjątek kanału
+i przyznany dostęp do polityki DND. W próbie DND aktywna polityka dopuszczała
+alarmy; nie sprawdzano odtwarzania przy zakazie alarmów.
+
+Podczas własnego odtwarzania system potwierdził `android.media.MediaPlayer`,
+stan `started`, `USAGE_ALARM`, `CONTENT_TYPE_SONIFICATION`, wyjście na głośnik
+i fokus `GAIN_TRANSIENT`. Po pełnych próbach UI wskazywało zakończenie,
+a odtwarzacz i fokus nie pozostawały aktywne.
+
+Osobno uruchomiono własny dźwięk i przełączono telefon na pulpit przed końcem
+pliku. System zwolnił player około 1,5 sekundy od rozpoczęcia odtwarzania,
+a po powrocie aplikacja pokazała „Próba zatrzymana”. Końcowy odczyt potwierdził
+brak własnego playera i fokusu. Nie jest to pomiar czasu reakcji od naciśnięcia
+Home: przejście ekranu i `onStop` są asynchroniczne.
+
+Przywrócono ustawienia początkowe: zwykły dźwięk, DND wyłączone, głośność
+dzwonka 1/16 i alarmów 16/16. Kanału i pozostałych zgód nie zmieniano.
+
+To potwierdza działanie lokalnego eksperymentu na realme 9. Wyniku nie należy
+rozciągać na Samsung/Xiaomi ani na własne odtwarzanie po Pushy w tle.
+
 ## Zakres wersji testowej
 
 Nowa próba działa tylko na widocznym ekranie aplikacji. Odtwarzanie kończy się
