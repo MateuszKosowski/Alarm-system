@@ -1,7 +1,8 @@
 # AlarmSystem — wyniki prób dźwięku na telefonach
 
-Stan: 23 października 2026. Relacje użytkowników i eksporty diagnostyki
-dotyczą wersji testowej 0.1.0 / build 1. Nie są gwarancją dla wszystkich wersji
+Stan: 23 października 2026. Poniższa tabela dotyczy wersji testowej 0.1.0 /
+build 1; dalsze akapity uzupełniają ją o próby buildów 2 i 3.
+Wyniki nie są gwarancją dla wszystkich wersji
 systemu, ustawień ani przyszłych alarmów.
 
 Oryginalny [raport Google Deep Research](Notatka%20deep%20research.txt) jest
@@ -23,6 +24,12 @@ jak i osobnego odtwarzacza w zwykłym trybie, w profilu wibracji oraz przy pełn
 wyciszeniu z priorytetowym DND dopuszczającym alarmy. Szczegóły i sprawdzenie
 zatrzymania po przejściu na pulpit opisuje
 [wynik eksperymentu build 2](android-alarm-audio-test.md#wynik-fizycznej-próby-realme-9).
+
+Po instalacji builda 3 na realme 12 Pro+ użytkownik potwierdził słyszalny alarm
+Pushy przy wyciszeniu. Odwołanie i główna lokalna próba były ciche: odwołanie
+jest w tym buildzie celowo bez sygnału, a lokalny przycisk nadal uruchamia
+starą ścieżkę powiadomienia. Zakres relacji opisuje
+[wynik builda 3](android-remote-alarm-audio.md#późniejsza-relacja-realme-12-pro).
 
 ## Interpretacja wyniku Samsunga
 
@@ -50,8 +57,9 @@ nie fizyczną słyszalność. Ten wynik wymaga ostrożnego opisu w aplikacji.
 - Pixel ma także włączony wyjątek DND kanału, a Xiaomi i Samsung go nie mają.
   To kolejna różnica, ale DND w porównywanych eksportach jest wyłączone.
   Nie ma jeszcze dowodu, że ten wyjątek naprawi zwykły profil Vibrate lub Mute.
-- Obecne odtwarzanie pochodzi z kanału powiadomień. Nie przetestowano
-  oddzielnego odtwarzacza alarmowego na Xiaomi ani Samsungu.
+- Opisane próby builda 1 odtwarzały dźwięk z kanału powiadomień.
+  Nie przetestowano jeszcze oddzielnego odtwarzacza alarmowego na Xiaomi
+  ani Samsungu.
 
 ## Źródła i zakres ustawień Samsunga
 
@@ -80,4 +88,5 @@ Badanie Xiaomi i sprawdzone ekrany opisuje
 [notatka HyperOS](xiaomi-hyperos-settings-research.md).
 Plan porównania powiadomienia z osobnym odtwarzaniem, weryfikacji wyjątku
 kanału i prób w tle opisuje [dalsze badanie](android-alarm-sound-next-steps.md).
-Nie wdrożono nowego mechanizmu odtwarzania; wymaga on osobnego eksperymentu.
+Build 3 podłącza własny odtwarzacz do Pushy; jego zakres opisuje
+[test dźwięku zdalnego](android-remote-alarm-audio.md).

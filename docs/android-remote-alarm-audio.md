@@ -95,3 +95,24 @@ Zapisano go obok poprzednich APK jako `AlarmSystem-test-2026-10-23-build3.apk`.
 
 Przy tej kompilacji żaden telefon nie był widoczny w ADB. Nie potwierdzono
 jeszcze fizycznym odsłuchem zdalnej ścieżki builda 3 przy blokadzie ekranu.
+
+## Późniejsza relacja: realme 12 Pro+
+
+Użytkownik po instalacji builda 3 zgłosił:
+
+| Próba przy wyciszonym telefonie | Relacja użytkownika | Interpretacja implementacji |
+| --- | --- | --- |
+| Alarm odebrany przez Pushy | Dźwięk słyszalny | Własny odtwarzacz działa w tym wyciszeniu. |
+| Odwołanie alarmu | Brak dźwięku | Build 3 publikuje odwołanie celowo bez sygnału i zatrzymuje pasujący odtwarzacz. |
+| „Sprawdź alarm → Uruchom próbę alarmu” | Brak dźwięku | Główna lokalna próba nadal używa starej ścieżki powiadomienia, pozostawionej do porównania. |
+
+Przy tej relacji nie dołączono nowej diagnostyki ani osobnego potwierdzenia
+blokady ekranu, stanu „Nie przeszkadzać” i wartości profilu dzwonka.
+Nie dopisujemy tych warunków do wyniku. Poprzednia udana lokalna próba
+„Sprawdź sam dźwięk” i obecny alarm Pushy wskazują skuteczność nowego
+odtwarzacza w zgłoszonym wyciszeniu. Nie dowodzą jeszcze wyniku na Samsungu
+ani Xiaomi.
+
+Główny przycisk próby docelowo powinien sprawdzać ten sam mechanizm co alarm
+szkolny. Pozostawienie porównawczej ścieżki w tym miejscu jest mylące dla
+użytkownika; stare powiadomienie można zachować jako test diagnostyczny.
