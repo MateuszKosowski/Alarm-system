@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/model/alarm_audio_test.dart';
 import 'package:mobile/model/notification_settings.dart';
 import 'package:mobile/model/push_status.dart';
+import 'package:mobile/model/remote_alarm_audio.dart';
 import 'package:mobile/service/notification_diagnostics.dart';
 
 void main() {
@@ -76,6 +77,19 @@ void main() {
     expect(text, isNot(contains('content://')));
   });
 
+  test('retains a safe expired delivery result without claiming posting', () {
+    final report = jsonDecode(
+      NotificationDiagnostics.format(
+        settings: const NotificationSettings(),
+        pushStatus: const PushStatus(lastDeliveryResult: 'expired'),
+      ),
+    ) as Map<String, dynamic>;
+
+    expect(report['push']['lastDeliveryResult'], 'expired');
+    expect(report['push']['lastNotificationPostedAt'], isNull);
+    expect(report['remoteAudio']['status'], 'unknown');
+  });
+
   test(
     'local test records posting without claiming playback or audibility',
     () {
@@ -145,10 +159,45 @@ void main() {
     );
     final report = jsonDecode(text) as Map<String, dynamic>;
 
-    expect(report['schemaVersion'], 2);
+    expect(report['schemaVersion'], 3);
     expect(report['capturedAt'], '2026-10-22T10:00:00.000Z');
     expect(report['localTest'], {'lastRequestedAt': null, 'status': 'not_run'});
-    expect(text, contains('\n  "schemaVersion": 2,'));
+    expect(report['remoteAudio'], {
+      'status': 'unknown',
+      'statusAvailable': false,
+    });
+    expect(text, contains('\n  "schemaVersion": 3,'));
     expect(text, const JsonEncoder.withIndent('  ').convert(report));
   });
+
+  test(
+    'remote playback is independent of notification delivery and local trials',
+    () {
+      final text = NotificationDiagnostics.format(
+        settings: const NotificationSettings(),
+        pushStatus: const PushStatus(lastDeliveryResult: 'displayed'),
+        remoteAudio: RemoteAlarmAudioSnapshot.fromMap({
+          'attemptId': 4,
+          'status': 'failed',
+          'focusResult': 'denied',
+          'stopReason': 'audio_focus_denied',
+          'foregroundServiceStarted': true,
+          'alarmId': 'private-alarm',
+          'heard': true,
+        }),
+        remoteAudioStatusAvailable: true,
+      );
+      final report = jsonDecode(text) as Map<String, dynamic>;
+
+      expect(report['push']['lastDeliveryResult'], 'displayed');
+      expect(report['localTest']['status'], 'not_run');
+      expect(report['audioTest']['status'], 'not_run');
+      expect(report['remoteAudio']['status'], 'failed');
+      expect(report['remoteAudio']['focusResult'], 'denied');
+      expect(report['remoteAudio']['stopReason'], 'audio_focus_denied');
+      expect(report['remoteAudio']['statusAvailable'], isTrue);
+      expect(report['remoteAudio'], isNot(contains('heard')));
+      expect(text, isNot(contains('private-alarm')));
+    },
+  );
 }

@@ -1,0 +1,54 @@
+package pl.schoolalarm.mobile.notifications;
+
+/** Coordinates the visual notification with a separately owned, finite alarm sound. */
+final class RemoteAlarmAudioRouting {
+    interface Player {
+        String start(String key);
+        void stop(String key);
+        void abort(String key);
+    }
+
+    interface Publisher {
+        void post(boolean silenceChannelAlert);
+    }
+
+    private RemoteAlarmAudioRouting() {
+    }
+
+    static void post(String key, boolean cancelled, Player player, Publisher publisher) {
+        if (cancelled) {
+            try { player.stop(key); }
+            catch (RuntimeException ignored) { /* The visual cancellation still needs to be posted. */ }
+            publisher.post(true);
+            return;
+        }
+        String result;
+        try {
+            result = player.start(key);
+        } catch (RuntimeException rejected) {
+            // A request could have reached the service before its caller failed.
+            try { player.abort(key); }
+            catch (RuntimeException ignored) { /* Still retain the existing visual delivery. */ }
+            // A failed player request must not prevent the existing notification fallback.
+            publisher.post(false);
+            return;
+        }
+        boolean playerOwnsSound = "accepted".equals(result) || "duplicate".equals(result);
+        try {
+            // Expiry must not accidentally become an audible legacy fallback either.
+            publisher.post(playerOwnsSound || "expired".equals(result));
+        } catch (RuntimeException failedNotification) {
+            // Never leave an unaccompanied alarm playing when posting its notification failed.
+            if (playerOwnsSound) {
+                try { player.abort(key); }
+                catch (RuntimeException ignored) { /* Keep the original posting failure. */ }
+            }
+            throw failedNotification;
+        }
+    }
+
+    static long remainingMillis(long lifetimeMillis, long elapsedMillis) {
+        if (lifetimeMillis <= 0 || elapsedMillis >= lifetimeMillis) return 0;
+        return lifetimeMillis - Math.max(0, elapsedMillis);
+    }
+}

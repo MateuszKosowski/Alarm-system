@@ -1,7 +1,7 @@
 name: mobile
 description: "AlarmSystem — aplikacja alarmowa dla szkół."
 publish_to: 'none'
-version: 0.1.0+2
+version: 0.1.0+3
 
 environment:
   sdk: ^3.13.5

@@ -9,9 +9,11 @@ import 'package:mobile/controller/notification_setup_controller.dart';
 import 'package:mobile/controller/push_connection_controller.dart';
 import 'package:mobile/model/notification_settings.dart';
 import 'package:mobile/model/push_status.dart';
+import 'package:mobile/model/remote_alarm_audio.dart';
 import 'package:mobile/screens/notification_setup_screen.dart';
 import 'package:mobile/service/notification_service.dart';
 import 'package:mobile/service/push_notification_service.dart';
+import 'package:mobile/service/remote_alarm_audio_service.dart';
 import 'package:mobile/widgets/setup_status_line.dart';
 
 void main() {
@@ -823,6 +825,10 @@ void main() {
     expect(service.statusCalls, greaterThan(readsBefore));
     final report = jsonDecode(copied!) as Map<String, dynamic>;
     expect((report['device'] as Map)['appVersion'], 'fresh');
+    expect(report['remoteAudio'], {
+      'status': 'unknown',
+      'statusAvailable': false,
+    });
     expect(copied, contains('foregroundServiceEnabled'));
     expect(copied, isNot(contains('secret-pushy-token')));
     expect(copied, isNot(contains('secret.example')));
@@ -833,6 +839,41 @@ void main() {
       find.text('Skopiowano aktualną diagnostykę telefonu.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Copy reads remote history without starting playback on entry', (
+    tester,
+  ) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final controller = NotificationSetupController(
+      _FakeNotificationService(_settings()),
+    );
+    final remote = _FakeRemoteAlarmAudioService();
+    addTearDown(controller.dispose);
+    await _pumpScreen(tester, controller, remoteAlarmAudioService: remote);
+    expect(remote.reads, 0);
+
+    await _tap(tester, 'notification-copy-diagnostics-button');
+
+    expect(remote.reads, 1);
+    final report = jsonDecode(copied!) as Map<String, dynamic>;
+    expect(report['remoteAudio']['status'], 'completed');
+    expect(report['remoteAudio']['requestedAt'], '2026-10-23T11:00:00.000Z');
+    expect(report['remoteAudio']['statusAvailable'], isTrue);
+    expect(report['audioTest']['status'], 'not_run');
+    expect(report['localTest']['status'], 'not_run');
+    expect(report['remoteAudio'], isNot(contains('heard')));
+    expect(copied, isNot(contains('private-')));
   });
 
   testWidgets(
@@ -996,18 +1037,46 @@ Future<void> _pumpScreen(
   WidgetTester tester,
   NotificationSetupController controller, {
   PushConnectionController? pushController,
+  RemoteAlarmAudioService remoteAlarmAudioService =
+      const _UnavailableRemoteAlarmAudioService(),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildAppTheme(),
       home: NotificationSetupScreen(
         controller: controller,
+        remoteAlarmAudioService: remoteAlarmAudioService,
         pushController: pushController,
         onBack: () {},
       ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _FakeRemoteAlarmAudioService implements RemoteAlarmAudioService {
+  int reads = 0;
+
+  @override
+  Future<RemoteAlarmAudioSnapshot> getStatus() async {
+    reads++;
+    return RemoteAlarmAudioSnapshot.fromMap({
+      'status': 'completed',
+      'focusResult': 'granted',
+      'foregroundServiceStarted': true,
+      'requestedAt': '2026-10-23T11:00:00Z',
+      'stopReason': 'completed',
+      'alarmId': 'private-alarm',
+    });
+  }
+}
+
+class _UnavailableRemoteAlarmAudioService implements RemoteAlarmAudioService {
+  const _UnavailableRemoteAlarmAudioService();
+
+  @override
+  Future<RemoteAlarmAudioSnapshot> getStatus() async =>
+      throw const RemoteAlarmAudioUnavailable();
 }
 
 Future<void> _tap(WidgetTester tester, String key) async {

@@ -14,6 +14,7 @@ import me.pushy.sdk.Pushy;
 import me.pushy.sdk.model.PushyDeviceCredentials;
 import pl.schoolalarm.mobile.BuildConfig;
 import pl.schoolalarm.mobile.notifications.AlarmNotificationService;
+import pl.schoolalarm.mobile.notifications.AlarmPlaybackService;
 
 /** Owns opt-in and installation metadata without storing the account's Pushy Secret API Key. */
 public final class PushRuntime {
@@ -109,6 +110,7 @@ public final class PushRuntime {
         if (!preferences(context).edit().putBoolean(ENABLED, false).commit()) {
             throw new SetupException("storage_failed", "Nie udało się zapisać wyłączenia odbiornika.");
         }
+        AlarmPlaybackService.stopAll(context);
         Pushy.toggleNotifications(false, context);
         context.stopService(new Intent(context, PushConnectionService.class));
         PushEvents.changed();
@@ -145,7 +147,7 @@ public final class PushRuntime {
         return status;
     }
 
-    static boolean isEnabled(Context context) {
+    public static boolean isEnabled(Context context) {
         return preferences(context).getBoolean(ENABLED, false);
     }
 
@@ -179,7 +181,9 @@ public final class PushRuntime {
             return;
         }
         try {
-            String delivery = new AlarmNotificationService(context).showPushTest(message.message());
+            String delivery = new AlarmNotificationService(context)
+                    .showPushTest(message.eventId(), message.message(),
+                            message.expiresAtSeconds() * 1_000L - nowMillis);
             boolean posted = "displayed".equals(delivery) || "sound_blocked".equals(delivery);
             recordDelivery(context, delivery, posted);
         } catch (RuntimeException ignored) {

@@ -8,9 +8,11 @@ import 'package:mobile/controller/alarm_audio_test_controller.dart';
 import 'package:mobile/controller/notification_setup_controller.dart';
 import 'package:mobile/model/alarm_audio_test.dart';
 import 'package:mobile/model/notification_settings.dart';
+import 'package:mobile/model/remote_alarm_audio.dart';
 import 'package:mobile/screens/notification_setup_screen.dart';
 import 'package:mobile/service/alarm_audio_test_service.dart';
 import 'package:mobile/service/notification_service.dart';
+import 'package:mobile/service/remote_alarm_audio_service.dart';
 
 void main() {
   testWidgets(
@@ -157,10 +159,19 @@ Future<void> _pumpScreen(
       home: NotificationSetupScreen(
         controller: notifications,
         audioTestController: audio,
+        remoteAlarmAudioService: const _UnavailableRemoteAlarmAudioService(),
       ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _UnavailableRemoteAlarmAudioService implements RemoteAlarmAudioService {
+  const _UnavailableRemoteAlarmAudioService();
+
+  @override
+  Future<RemoteAlarmAudioSnapshot> getStatus() async =>
+      throw const RemoteAlarmAudioUnavailable();
 }
 
 Future<void> _openDiagnostics(WidgetTester tester) async {

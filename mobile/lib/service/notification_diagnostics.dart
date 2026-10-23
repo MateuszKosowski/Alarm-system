@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../model/alarm_audio_test.dart';
 import '../model/notification_settings.dart';
 import '../model/push_status.dart';
+import '../model/remote_alarm_audio.dart';
 
 /// Formats selected settings and delivery metadata for manual diagnostics.
 /// A posted notification does not establish playback or audibility.
@@ -17,13 +18,15 @@ abstract final class NotificationDiagnostics {
     DateTime? audioTestObservedAt,
     bool? audioTestSettingsChanged,
     bool audioTestStatusAvailable = true,
+    RemoteAlarmAudioSnapshot? remoteAudio,
+    bool remoteAudioStatusAvailable = false,
     DateTime? capturedAt,
   }) {
     // The model owns the allowlist for device metadata and configuration.
     // Never include the raw platform snapshot, sound URIs, or fingerprints.
     final snapshot = settings.diagnosticSnapshot;
     final report = <String, Object?>{
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'capturedAt': _timestamp(capturedAt ?? DateTime.now()),
       'device': snapshot['device'],
       'configuration': snapshot['configuration'],
@@ -40,6 +43,11 @@ abstract final class NotificationDiagnostics {
           'heard': audioTestHeard,
           'observedAt': _timestamp(audioTestObservedAt),
         },
+      },
+      'remoteAudio': {
+        ...?remoteAudio?.diagnosticSnapshot,
+        if (remoteAudio == null) 'status': 'unknown',
+        'statusAvailable': remoteAudioStatusAvailable,
       },
       'push': pushStatus == null ? null : _pushSnapshot(pushStatus),
     };
@@ -68,6 +76,7 @@ abstract final class NotificationDiagnostics {
     'notifications_disabled',
     'channel_disabled',
     'sound_blocked',
+    'expired',
     'failed',
   };
 }

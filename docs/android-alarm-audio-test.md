@@ -61,7 +61,10 @@ dzwonka 1/16 i alarmów 16/16. Kanału i pozostałych zgód nie zmieniano.
 To potwierdza działanie lokalnego eksperymentu na realme 9. Wyniku nie należy
 rozciągać na Samsung/Xiaomi ani na własne odtwarzanie po Pushy w tle.
 
-## Zakres wersji testowej
+## Zakres wersji testowej (build 2)
+
+Kolejny build 3 podłącza własny odtwarzacz do Pushy. Jego zakres i instrukcję
+opisuje [test dźwięku zdalnego](android-remote-alarm-audio.md).
 
 Nowa próba działa tylko na widocznym ekranie aplikacji. Odtwarzanie kończy się
 po pliku, po Stop, wyjściu z ekranu/aplikacji, utracie audio focus, błędzie lub

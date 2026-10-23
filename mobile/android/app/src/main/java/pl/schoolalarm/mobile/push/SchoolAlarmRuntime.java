@@ -258,6 +258,7 @@ public final class SchoolAlarmRuntime {
     }
 
     public static synchronized void clearMembership(Context context) {
+        pl.schoolalarm.mobile.notifications.AlarmPlaybackService.stopAll(context);
         SecureSessionStore.remove(context, PUSH_REGISTRATION);
         AlarmNotificationService notifications = new AlarmNotificationService(context);
         notifications.cancelTest();
@@ -457,6 +458,8 @@ public final class SchoolAlarmRuntime {
                 || incoming.isNull("cancelledAt") || Instant.parse(incoming.getString("cancelledAt"))
                 .isBefore(Instant.ofEpochMilli(now).minusSeconds(BuildConfig.PUSH_TEST_MAX_TTL_SECONDS)));
         if (historicalCancellation) {
+            // A historical cancellation stays silent but must still cancel queued/playing audio.
+            new AlarmNotificationService(context).clearSchoolAlarm(incoming.getString("alarmId"));
             incoming.put("notificationSuppressed", true);
             SecureSessionStore.write(context, STATES, updated.toString());
         }

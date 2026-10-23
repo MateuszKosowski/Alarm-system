@@ -85,6 +85,9 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                 case "getAlarmAudioTestStatus":
                     result.success(audioTest.getStatus());
                     break;
+                case "getRemoteAlarmAudioStatus":
+                    result.success(AlarmPlaybackService.getStatus(activity));
+                    break;
                 case "stopAlarmAudioTest":
                     Object expectedAttempt = call.argument("attemptId");
                     Integer attemptId = expectedAttempt instanceof Number

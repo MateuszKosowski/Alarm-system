@@ -10,8 +10,10 @@ import '../controller/notification_setup_controller.dart';
 import '../controller/push_connection_controller.dart';
 import '../model/notification_settings.dart';
 import '../model/alarm_audio_test.dart';
+import '../model/remote_alarm_audio.dart';
 import '../service/alarm_audio_test_service.dart';
 import '../service/notification_diagnostics.dart';
+import '../service/remote_alarm_audio_service.dart';
 import '../widgets/onboarding_layout.dart';
 import '../widgets/push_setup_section.dart';
 import '../widgets/setup_status_line.dart';
@@ -21,6 +23,7 @@ class NotificationSetupScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.audioTestController,
+    this.remoteAlarmAudioService = const AndroidRemoteAlarmAudioService(),
     this.pushController,
     this.onBack,
     this.onRemoteTest,
@@ -32,6 +35,7 @@ class NotificationSetupScreen extends StatefulWidget {
 
   final NotificationSetupController controller;
   final AlarmAudioTestController? audioTestController;
+  final RemoteAlarmAudioService remoteAlarmAudioService;
   final PushConnectionController? pushController;
   final VoidCallback? onBack;
   final Future<void> Function()? onRemoteTest;
@@ -107,6 +111,13 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
         );
         return;
       }
+      RemoteAlarmAudioSnapshot? remoteAudio;
+      try {
+        remoteAudio = await widget.remoteAlarmAudioService.getStatus();
+      } catch (_) {
+        // A missing remote status must not prevent copying other diagnostics.
+      }
+      if (!mounted) return;
       final report = NotificationDiagnostics.format(
         settings: settings,
         pushStatus: widget.pushController?.busy == true
@@ -122,6 +133,8 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
             : null,
         audioTestStatusAvailable:
             !_audioController.attempted || !_audioController.statusUnavailable,
+        remoteAudio: remoteAudio,
+        remoteAudioStatusAvailable: remoteAudio != null,
         capturedAt: DateTime.now().toUtc(),
       );
       await Clipboard.setData(ClipboardData(text: report));

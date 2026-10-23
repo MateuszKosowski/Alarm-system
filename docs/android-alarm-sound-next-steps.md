@@ -144,8 +144,9 @@ Sukces lokalnej próby B nie dowodzi działania w tle. Trzeba oddzielnie sprawdz
 - czy aplikacja ma prawo uzyskać fokus i rozpocząć dźwięk.
 
 Projekt używa obecnie `PushConnectionService` jako `specialUse` FGS.
-Nie ma zadeklarowanego `mediaPlayback` ani
-`FOREGROUND_SERVICE_MEDIA_PLAYBACK`. Dla własnego audio w tle kandydatem jest
+W buildzie 2 nie było zadeklarowanego `mediaPlayback` ani
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`. Build 3 dodaje osobną krótką usługę:
+[implementacja i testy](android-remote-alarm-audio.md). Dla własnego audio w tle kandydatem jest
 usługa `mediaPlayback` działająca tylko na czas alarmu. Alternatywa: dołączenie
 tego typu do działającego odbiornika przez ponowne `startForeground()` z sumą
 typów, bez utraty połączenia. Wymaga poprawnej deklaracji i obsługi zakończenia
