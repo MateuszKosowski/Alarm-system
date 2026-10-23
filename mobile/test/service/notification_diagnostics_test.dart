@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile/model/alarm_audio_test.dart';
 import 'package:mobile/model/notification_settings.dart';
 import 'package:mobile/model/push_status.dart';
 import 'package:mobile/model/remote_alarm_audio.dart';
@@ -113,45 +112,6 @@ void main() {
     },
   );
 
-  test('Player completion and user listening result are independent', () {
-    final snapshot = AlarmAudioTestSnapshot.fromMap({
-      'attemptId': 3,
-      'requestedAt': '2026-10-23T10:00:00Z',
-      'startedAt': '2026-10-23T10:00:00.100Z',
-      'finishedAt': '2026-10-23T10:00:04.100Z',
-      'status': 'completed',
-      'focusResult': 'granted',
-      'stopReason': 'completed',
-      'soundUri': 'content://private-sound',
-    });
-    final noObservation = jsonDecode(
-      NotificationDiagnostics.format(
-        settings: const NotificationSettings(),
-        audioTest: snapshot,
-      ),
-    ) as Map<String, dynamic>;
-    expect(noObservation['audioTest']['status'], 'completed');
-    expect(noObservation['audioTest']['manualObservation']['heard'], isNull);
-
-    final reportText = NotificationDiagnostics.format(
-      settings: const NotificationSettings(),
-      audioTest: snapshot,
-      audioTestHeard: false,
-      audioTestObservedAt: DateTime.utc(2026, 10, 23, 10, 1),
-      audioTestSettingsChanged: true,
-      audioTestStatusAvailable: false,
-    );
-    final report = jsonDecode(reportText) as Map<String, dynamic>;
-    expect(report['audioTest']['manualObservation'], {
-      'heard': false,
-      'observedAt': '2026-10-23T10:01:00.000Z',
-    });
-    expect(report['audioTest']['statusAvailable'], isFalse);
-    expect(report['audioTest']['settingsChangedSinceAttempt'], isTrue);
-    expect(reportText, isNot(contains('private-sound')));
-    expect(reportText, isNot(contains('soundUri')));
-  });
-
   test('uses deterministic UTC schema and represents a test not run', () {
     final text = NotificationDiagnostics.format(
       settings: const NotificationSettings(),
@@ -159,14 +119,15 @@ void main() {
     );
     final report = jsonDecode(text) as Map<String, dynamic>;
 
-    expect(report['schemaVersion'], 3);
+    expect(report['schemaVersion'], 4);
     expect(report['capturedAt'], '2026-10-22T10:00:00.000Z');
     expect(report['localTest'], {'lastRequestedAt': null, 'status': 'not_run'});
+    expect(report, isNot(contains('audioTest')));
     expect(report['remoteAudio'], {
       'status': 'unknown',
       'statusAvailable': false,
     });
-    expect(text, contains('\n  "schemaVersion": 3,'));
+    expect(text, contains('\n  "schemaVersion": 4,'));
     expect(text, const JsonEncoder.withIndent('  ').convert(report));
   });
 
@@ -178,6 +139,7 @@ void main() {
         pushStatus: const PushStatus(lastDeliveryResult: 'displayed'),
         remoteAudio: RemoteAlarmAudioSnapshot.fromMap({
           'attemptId': 4,
+          'source': 'school_alarm',
           'status': 'failed',
           'focusResult': 'denied',
           'stopReason': 'audio_focus_denied',
@@ -191,8 +153,9 @@ void main() {
 
       expect(report['push']['lastDeliveryResult'], 'displayed');
       expect(report['localTest']['status'], 'not_run');
-      expect(report['audioTest']['status'], 'not_run');
+      expect(report, isNot(contains('audioTest')));
       expect(report['remoteAudio']['status'], 'failed');
+      expect(report['remoteAudio']['source'], 'school_alarm');
       expect(report['remoteAudio']['focusResult'], 'denied');
       expect(report['remoteAudio']['stopReason'], 'audio_focus_denied');
       expect(report['remoteAudio']['statusAvailable'], isTrue);

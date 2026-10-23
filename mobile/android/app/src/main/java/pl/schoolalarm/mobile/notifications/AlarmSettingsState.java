@@ -49,14 +49,7 @@ final class AlarmSettingsState {
     }
 
     static boolean audioReady(Map<String, Object> status) {
-        return canRunTest(status)
-                && numberAtLeast(status.get("channelImportance"), 3)
-                && Boolean.TRUE.equals(status.get("soundEnabled"))
-                && Integer.valueOf(4).equals(status.get("soundUsage")) // AudioAttributes.USAGE_ALARM
-                && numberAtLeast(status.get("alarmVolume"), 1)
-                && numberAtLeast(status.get("alarmVolumeMax"), 1)
-                && Boolean.FALSE.equals(status.get("alarmStreamMuted"))
-                && "allowed".equals(status.get("dndAllowance"));
+        return AlarmPlaybackSession.blockingReason(status) == null;
     }
 
     static boolean vibrationAllowed(Map<String, Object> status) {

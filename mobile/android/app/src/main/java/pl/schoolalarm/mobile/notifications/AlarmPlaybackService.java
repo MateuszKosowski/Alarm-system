@@ -36,7 +36,7 @@ import pl.schoolalarm.mobile.MainActivity;
 import pl.schoolalarm.mobile.R;
 import pl.schoolalarm.mobile.push.PushRuntime;
 
-/** One finite alarm clip per validated remote START; never changes volume, ringer or DND policy. */
+/** One finite alarm clip per request; never changes volume, ringer or DND policy. */
 public final class AlarmPlaybackService extends Service {
     private static final String CHANNEL_ID = "alarm_playback_v1";
     private static final int NOTIFICATION_ID = 9_110;
@@ -66,6 +66,21 @@ public final class AlarmPlaybackService extends Service {
     }
 
     public static String start(Context context, String key, long maxDurationMillis) {
+        AlarmPlaybackRequests.Source source = key != null && key.startsWith("school_alarm_cancel_")
+                ? AlarmPlaybackRequests.Source.SCHOOL_ALARM_CANCEL
+                : key != null && key.startsWith("remote_test_")
+                ? AlarmPlaybackRequests.Source.PUSH_TEST : AlarmPlaybackRequests.Source.SCHOOL_ALARM;
+        return start(context, key, maxDurationMillis, source);
+    }
+
+    /** The same alarm engine is available before the user enables reception from school. */
+    public static String startLocal(Context context, String key) {
+        return start(context, key, AlarmPlaybackSession.TIMEOUT_MS,
+                AlarmPlaybackRequests.Source.LOCAL_TEST);
+    }
+
+    private static String start(Context context, String key, long maxDurationMillis,
+                                AlarmPlaybackRequests.Source source) {
         Context app = context.getApplicationContext();
         if (key == null || key.isEmpty() || key.length() > 256) return "status_unavailable";
         if (maxDurationMillis <= 0) return "expired";
@@ -73,7 +88,7 @@ public final class AlarmPlaybackService extends Service {
                 + Math.min(AlarmPlaybackSession.TIMEOUT_MS, maxDurationMillis);
         String block;
         try {
-            if (!PushRuntime.isEnabled(app)) return "playback_disabled";
+            if (source.remote && !PushRuntime.isEnabled(app)) return "playback_disabled";
             block = AlarmPlaybackSession.blockingReason(new AlarmNotificationService(app).getStatus());
         } catch (RuntimeException unavailable) {
             return "status_unavailable";
@@ -82,10 +97,18 @@ public final class AlarmPlaybackService extends Service {
             AlarmPlaybackRequests.Request existing = REQUESTS.find(key);
             if (existing != null) return existing.retryFallback ? existing.fallbackResult : "duplicate";
             if (SystemClock.elapsedRealtime() >= deadline) return "expired";
-            AlarmPlaybackRequests.Request request = REQUESTS.accept(key, deadline);
+            AlarmPlaybackRequests.Request request = REQUESTS.accept(key, deadline, source);
             if (request == null) return "foreground_start_rejected";
             String requestedAt = utcNow();
-            Map<String, Object> submitted = initialSnapshot(request.token, requestedAt);
+            Map<String, Object> submitted = initialSnapshot(request.token, requestedAt, source);
+            if (REQUESTS.cancellationBlockedByAnotherAlarm(request)) {
+                REQUESTS.cancel(key);
+                submitted.put("status", "blocked");
+                submitted.put("stopReason", "another_alarm_active");
+                submitted.put("finishedAt", utcNow());
+                save(app, request.token, submitted);
+                return "another_alarm_active";
+            }
             if (block != null) {
                 REQUESTS.reject(key, "playback_disabled");
                 submitted.put("status", "blocked");
@@ -150,7 +173,7 @@ public final class AlarmPlaybackService extends Service {
     public static void stopAll(Context context) {
         AlarmPlaybackRequests.Request cancelled;
         synchronized (LOCK) {
-            cancelled = REQUESTS.cancelAll();
+            cancelled = REQUESTS.cancelRemote();
             markQueuedCancellation(context, cancelled, "remote_disabled");
         }
         AlarmNotificationService.stopRemoteHaptics(context, null);
@@ -158,7 +181,7 @@ public final class AlarmPlaybackService extends Service {
         MAIN.post(() -> {
             AlarmPlaybackService service = instance;
             if (service != null && service.session != null) {
-                service.session.stopThrough(cancelled.token, "remote_disabled");
+                service.session.stopRemoteThrough(cancelled.token, "remote_disabled");
             }
         });
     }
@@ -188,7 +211,8 @@ public final class AlarmPlaybackService extends Service {
         session = new AlarmPlaybackSession(new AlarmPlaybackSession.Platform() {
             public Map<String, Object> readSettings() { return notifications.getStatus(); }
             public boolean requestAllowed(AlarmPlaybackRequests.Request request) {
-                return !destroying && REQUESTS.isAllowed(request) && PushRuntime.isEnabled(AlarmPlaybackService.this);
+                return !destroying && REQUESTS.isAllowed(request,
+                        !request.source.remote || PushRuntime.isEnabled(AlarmPlaybackService.this));
             }
             public AlarmPlaybackSession.Playback createPlayback(AlarmPlaybackSession.Callbacks callbacks)
                     throws Exception {
@@ -201,7 +225,12 @@ public final class AlarmPlaybackService extends Service {
             public long elapsedRealtimeMs() { return SystemClock.elapsedRealtime(); }
             public String utcNow() { return AlarmPlaybackService.utcNow(); }
             public void changed(int token, Map<String, Object> snapshot) {
-                synchronized (LOCK) { save(AlarmPlaybackService.this, token, snapshot); }
+                synchronized (LOCK) {
+                    if (!Arrays.asList("accepted", "preparing", "playing").contains(snapshot.get("status"))) {
+                        REQUESTS.finished(token);
+                    }
+                    save(AlarmPlaybackService.this, token, snapshot);
+                }
             }
             public void idle() {
                 if (!destroying && !session.isActive()) stopSelfResult(latestStartId);
@@ -226,7 +255,7 @@ public final class AlarmPlaybackService extends Service {
                 cancelled = OWNER.equals(intent.getStringExtra(EXTRA_OWNER)) ? REQUESTS.cancel(key, token) : null;
             }
             if (cancelled != null) {
-                AlarmNotificationService.stopRemoteHaptics(this, key);
+                AlarmNotificationService.stopCueHaptics(this, key);
                 session.stop(key, token, "user_stopped");
             }
             if (!session.isActive()) stopSelfResult(startId);
@@ -294,7 +323,7 @@ public final class AlarmPlaybackService extends Service {
     private void reject(AlarmPlaybackRequests.Request request, String requestedAt, String reason) {
         synchronized (LOCK) {
             REQUESTS.cancel(request.key);
-            Map<String, Object> result = initialSnapshot(request.token, requestedAt);
+            Map<String, Object> result = initialSnapshot(request.token, requestedAt, request.source);
             result.put("status", "failed");
             result.put("stopReason", reason);
             result.put("finishedAt", utcNow());
@@ -325,9 +354,11 @@ public final class AlarmPlaybackService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
-    private static Map<String, Object> initialSnapshot(int token, String requestedAt) {
+    private static Map<String, Object> initialSnapshot(int token, String requestedAt,
+                                                       AlarmPlaybackRequests.Source source) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("attemptId", token);
+        result.put("source", source == null ? null : source.diagnosticName);
         result.put("requestedAt", requestedAt);
         result.put("startedAt", null);
         result.put("finishedAt", null);
@@ -354,7 +385,7 @@ public final class AlarmPlaybackService extends Service {
     }
 
     private static Map<String, Object> readSaved(Context context) {
-        Map<String, Object> result = initialSnapshot(0, null);
+        Map<String, Object> result = initialSnapshot(0, null, null);
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFERENCES, MODE_PRIVATE);
             String json = prefs.getString(SNAPSHOT, null);

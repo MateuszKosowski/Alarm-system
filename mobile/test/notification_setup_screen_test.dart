@@ -135,6 +135,9 @@ void main() {
 
       await _openDiagnostics(tester);
 
+      expect(find.text('Sprawdź sam dźwięk'), findsNothing);
+      expect(find.byKey(const Key('alarm-audio-test-section')), findsNothing);
+
       for (final key in [
         'notification-dnd-current-status',
         'notification-policy-button',
@@ -745,35 +748,39 @@ void main() {
     },
   );
 
-  testWidgets('Volume guidance follows the actual channel sound type', (
-    tester,
-  ) async {
-    final service = _FakeNotificationService(_settings(soundUsage: 5));
-    final controller = NotificationSetupController(service);
-    addTearDown(controller.dispose);
-    await _pumpScreen(tester, controller);
-    await _openDiagnostics(tester);
+  testWidgets(
+    'Volume guidance describes the shared player independently of channel attributes',
+    (tester) async {
+      final service = _FakeNotificationService(_settings(soundUsage: 5));
+      final controller = NotificationSetupController(service);
+      addTearDown(controller.dispose);
+      await _pumpScreen(tester, controller);
+      await _openDiagnostics(tester);
 
-    String guidance() => tester
-        .widget<Text>(find.byKey(const Key('notification-sound-guidance')))
-        .data!;
-    expect(guidance(), contains('Kanał ma zapisany inny rodzaj dźwięku.'));
-    expect(guidance(), isNot(contains('korzysta z osobnej głośności alarmów')));
-    expect(_enabled(tester, 'notification-channel-settings-button'), isTrue);
-    expect(_enabled(tester, 'notification-test-button'), isTrue);
+      String guidance() => tester
+          .widget<Text>(find.byKey(const Key('notification-sound-guidance')))
+          .data!;
+      expect(guidance(), 'Dźwięk korzysta z głośności alarmów.');
+      expect(controller.configured, isTrue);
+      expect(_enabled(tester, 'notification-channel-settings-button'), isTrue);
+      expect(_enabled(tester, 'notification-test-button'), isTrue);
 
-    service.settings = _settings(soundUsage: null);
-    await controller.refresh();
-    await tester.pumpAndSettle();
-    expect(guidance(), contains('Nie można ustalić rodzaju dźwięku kanału'));
-    expect(guidance(), isNot(contains('korzysta z osobnej głośności alarmów')));
+      service.settings = _settings(soundUsage: null);
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(guidance(), 'Dźwięk korzysta z głośności alarmów.');
+      expect(controller.configured, isTrue);
 
-    service.settings = _settings(soundUsage: 4, readErrors: const ['channel']);
-    await controller.refresh();
-    await tester.pumpAndSettle();
-    expect(guidance(), contains('Nie można ustalić rodzaju dźwięku kanału'));
-    expect(guidance(), isNot(contains('korzysta z osobnej głośności alarmów')));
-  });
+      service.settings = _settings(
+        soundUsage: 4,
+        readErrors: const ['channel'],
+      );
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(guidance(), 'Dźwięk korzysta z głośności alarmów.');
+      expect(controller.configured, isFalse);
+    },
+  );
 
   testWidgets('Copying diagnostics refreshes state and excludes push secrets', (
     tester,
@@ -870,7 +877,8 @@ void main() {
     expect(report['remoteAudio']['status'], 'completed');
     expect(report['remoteAudio']['requestedAt'], '2026-10-23T11:00:00.000Z');
     expect(report['remoteAudio']['statusAvailable'], isTrue);
-    expect(report['audioTest']['status'], 'not_run');
+    expect(report['schemaVersion'], 4);
+    expect(report, isNot(contains('audioTest')));
     expect(report['localTest']['status'], 'not_run');
     expect(report['remoteAudio'], isNot(contains('heard')));
     expect(copied, isNot(contains('private-')));

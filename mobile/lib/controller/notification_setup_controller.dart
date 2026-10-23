@@ -47,7 +47,7 @@ class NotificationSetupController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      // Finish an earlier route's vibration stop before starting a new test.
+      // Finish an earlier route's local signal stop before starting a new test.
       await _exitVibrationStop;
       if (_isCurrent(requestId)) await operation(requestId);
     } catch (failure) {
@@ -184,7 +184,7 @@ class NotificationSetupController extends ChangeNotifier {
     try {
       await _stopNativeVibration();
     } catch (_) {
-      // Route disposal cannot report a failure; native vibration also ends.
+      // Route disposal cannot report a failure; the native signal also ends.
     }
   }
 
@@ -193,7 +193,7 @@ class NotificationSetupController extends ChangeNotifier {
     _clearTest();
   });
 
-  /// Stops test vibration on exit and keeps the system notification available.
+  /// Stops the local test signal on exit and keeps its notification available.
   Future<void> stopOnExit() {
     if (_disposed || !_active) {
       return _exitVibrationStop ?? Future<void>.value();

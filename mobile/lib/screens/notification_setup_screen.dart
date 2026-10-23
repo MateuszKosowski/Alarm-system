@@ -5,13 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../config/app_theme.dart';
-import '../controller/alarm_audio_test_controller.dart';
 import '../controller/notification_setup_controller.dart';
 import '../controller/push_connection_controller.dart';
 import '../model/notification_settings.dart';
-import '../model/alarm_audio_test.dart';
 import '../model/remote_alarm_audio.dart';
-import '../service/alarm_audio_test_service.dart';
 import '../service/notification_diagnostics.dart';
 import '../service/remote_alarm_audio_service.dart';
 import '../widgets/onboarding_layout.dart';
@@ -22,7 +19,6 @@ class NotificationSetupScreen extends StatefulWidget {
   const NotificationSetupScreen({
     super.key,
     required this.controller,
-    this.audioTestController,
     this.remoteAlarmAudioService = const AndroidRemoteAlarmAudioService(),
     this.pushController,
     this.onBack,
@@ -34,7 +30,6 @@ class NotificationSetupScreen extends StatefulWidget {
   });
 
   final NotificationSetupController controller;
-  final AlarmAudioTestController? audioTestController;
   final RemoteAlarmAudioService remoteAlarmAudioService;
   final PushConnectionController? pushController;
   final VoidCallback? onBack;
@@ -52,17 +47,12 @@ class NotificationSetupScreen extends StatefulWidget {
 class _NotificationSetupScreenState extends State<NotificationSetupScreen>
     with WidgetsBindingObserver {
   NotificationSetupController get _controller => widget.controller;
-  late final AlarmAudioTestController _audioController;
   bool _copyingDiagnostics = false;
   bool _showSoundHelp = false;
 
   @override
   void initState() {
     super.initState();
-    _audioController =
-        widget.audioTestController ??
-        AlarmAudioTestController(const AndroidAlarmAudioTestService());
-    _audioController.resume();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_refreshSettings());
@@ -72,12 +62,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _audioController.resume();
       unawaited(_refreshSettings());
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      unawaited(_audioController.stopOnExit());
     }
   }
 
@@ -100,7 +85,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
     setState(() => _copyingDiagnostics = true);
     try {
       await _refreshSettings();
-      await _audioController.captureForDiagnostics();
       if (!mounted) return;
       final settings = _controller.settings;
       if (_controller.busy ||
@@ -125,14 +109,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
             : widget.pushController?.status,
         lastTestAt: _controller.lastTestAt,
         testSent: _controller.testSent,
-        audioTest: _audioController.snapshot,
-        audioTestHeard: _audioController.heard,
-        audioTestObservedAt: _audioController.observedAt,
-        audioTestSettingsChanged: _audioController.attempted
-            ? _audioController.configurationFingerprint != settings.fingerprint
-            : null,
-        audioTestStatusAvailable:
-            !_audioController.attempted || !_audioController.statusUnavailable,
         remoteAudio: remoteAudio,
         remoteAudioStatusAvailable: remoteAudio != null,
         capturedAt: DateTime.now().toUtc(),
@@ -155,11 +131,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_controller.stopOnExit());
-    if (widget.audioTestController == null) {
-      _audioController.dispose();
-    } else {
-      unawaited(_audioController.stopOnExit());
-    }
     super.dispose();
   }
 
@@ -186,47 +157,14 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
       ),
     );
     if (confirmed == true && mounted) {
-      if (_audioController.attempted) await _audioController.stop();
-      if (mounted) await _controller.runTest();
+      await _controller.runTest();
     }
-  }
-
-  Future<void> _confirmAudioTest() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Sprawdzić sam dźwięk?'),
-        content: const Text(
-          'Próba potrwa 4 sekundy. Zostań na tym ekranie. '
-          'Głośność telefonu pozostanie bez zmian.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Wróć'),
-          ),
-          FilledButton(
-            key: const Key('confirm-alarm-audio-test-button'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sprawdź dźwięk'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await _controller.refresh();
-    if (!mounted) return;
-    await _audioController.start(
-      configurationFingerprint: _controller.settings?.fingerprint,
-    );
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([
       _controller,
-      _audioController,
       if (widget.pushController != null) widget.pushController!,
       if (widget.remoteListenable != null) widget.remoteListenable!,
     ]),
@@ -234,8 +172,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
       final settings = _controller.settings;
       final busy =
           _controller.busy ||
-          _audioController.busy ||
-          _audioController.active ||
           widget.pushController?.busy == true ||
           _copyingDiagnostics;
       final available =
@@ -491,8 +427,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: const EdgeInsets.only(bottom: 12),
                   children: [
-                    _audioTestSection(canRunTest && available),
-                    const Divider(height: 24),
                     _diagnosticDetails(settings, available),
                     if (widget.pushController != null &&
                         AppModeScope.isDemo(context))
@@ -538,99 +472,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
       ),
     );
     if (confirmed == true && mounted) await widget.onRemoteTest!();
-  }
-
-  Widget _audioTestSection(bool canStart) {
-    final snapshot = _audioController.snapshot;
-    final status = snapshot?.status ?? AlarmAudioTestStatus.notRun;
-    final mayBePlaying = status.isActive;
-    final canRecord =
-        snapshot?.startedAt != null &&
-        !mayBePlaying &&
-        !_audioController.statusUnavailable;
-    final statusText = switch (status) {
-      AlarmAudioTestStatus.notRun => null,
-      AlarmAudioTestStatus.preparing => 'Przygotowujemy próbę…',
-      AlarmAudioTestStatus.playing => 'Próba dźwięku trwa…',
-      AlarmAudioTestStatus.completed => 'Próba zakończona.',
-      AlarmAudioTestStatus.stopped => 'Próba zatrzymana.',
-      AlarmAudioTestStatus.blocked => switch (snapshot?.stopReason) {
-        'sound_disabled' =>
-          'Włącz dźwięk aplikacji w ustawieniach powiadomień.',
-        'notifications_disabled' ||
-        'channel_disabled' => 'Najpierw włącz powiadomienia alarmowe.',
-        'alarm_volume_zero' || 'alarm_stream_muted' =>
-          'Zwiększ głośność alarmów w ustawieniach telefonu.',
-        'dnd_blocked' => 'Bieżący tryb telefonu blokuje alarmy. Zezwól na alarmy w jego ustawieniach.',
-        'activity_not_visible' =>
-          'Zostań na ekranie aplikacji i powtórz próbę.',
-        _ => 'Nie można rozpocząć próby. Sprawdź ustawienia powyżej.',
-      },
-      AlarmAudioTestStatus.failed =>
-        'Nie udało się odtworzyć dźwięku. Skopiuj diagnostykę poniżej.',
-      AlarmAudioTestStatus.unknown => 'Nie udało się odczytać wyniku próby.',
-    };
-    return Column(
-      key: const Key('alarm-audio-test-section'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Nie słychać alarmu?',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Sprawdź inny sposób odtwarzania. Ta próba sprawdza sam dźwięk.',
-          style: TextStyle(color: AppColors.muted),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          key: const Key('alarm-audio-test-button'),
-          onPressed: canStart ? _confirmAudioTest : null,
-          icon: const Icon(Icons.volume_up_outlined),
-          label: const Text('Sprawdź sam dźwięk'),
-        ),
-        if (statusText != null) ...[
-          const SizedBox(height: 8),
-          Text(statusText, key: const Key('alarm-audio-test-status')),
-        ],
-        if (mayBePlaying || _audioController.busy)
-          TextButton(
-            key: const Key('stop-alarm-audio-test-button'),
-            onPressed: _audioController.stop,
-            child: const Text('Zatrzymaj dźwięk'),
-          ),
-        if (_audioController.error case final message?) ...[
-          const SizedBox(height: 8),
-          Text(message, key: const Key('alarm-audio-test-error')),
-        ],
-        if (canRecord) ...[
-          const SizedBox(height: 8),
-          const Text('Czy było słychać dźwięk?'),
-          Wrap(
-            spacing: 12,
-            children: [
-              ChoiceChip(
-                key: const Key('alarm-audio-test-heard-yes'),
-                label: const Text('Tak'),
-                selected: _audioController.heard == true,
-                onSelected: _audioController.busy
-                    ? null
-                    : (_) => _audioController.markHeard(true),
-              ),
-              ChoiceChip(
-                key: const Key('alarm-audio-test-heard-no'),
-                label: const Text('Nie'),
-                selected: _audioController.heard == false,
-                onSelected: _audioController.busy
-                    ? null
-                    : (_) => _audioController.markHeard(false),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
   }
 
   Widget _diagnosticDetails(NotificationSettings? settings, bool available) {
@@ -729,10 +570,10 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
           ),
         ],
         const SizedBox(height: 12),
-        Text(
-          _soundGuidance(settings),
-          key: const Key('notification-sound-guidance'),
-          style: const TextStyle(color: AppColors.muted),
+        const Text(
+          'Dźwięk korzysta z głośności alarmów.',
+          key: Key('notification-sound-guidance'),
+          style: TextStyle(color: AppColors.muted),
         ),
         const SizedBox(height: 10),
         const Text(
@@ -843,18 +684,6 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
       ),
       _ => null,
     };
-  }
-
-  String _soundGuidance(NotificationSettings? settings) {
-    if (settings == null ||
-        !settings.isKnown('soundUsage') ||
-        settings.soundUsage == null) {
-      return 'Nie można ustalić rodzaju dźwięku kanału ani właściwego suwaka głośności. '
-          'Sprawdź ustawienia powiadomień i wykonaj próbę.';
-    }
-    if (settings.soundUsage == 4) return 'Dźwięk korzysta z głośności alarmów.';
-    return 'Kanał ma zapisany inny rodzaj dźwięku. Głośność alarmów nie opisuje wtedy '
-        'jego pełnej konfiguracji. Sprawdź ustawienia powiadomień i wykonaj próbę.';
   }
 
   bool? _knownFlag(NotificationSettings? settings, String field, bool? value) =>

@@ -101,16 +101,27 @@ public final class AlarmSettingsStateTest {
     }
 
     @Test
-    public void lowImportanceWrongUsageAndZeroVolumeCannotBeReportedAsAudioReady() {
+    public void lowImportanceAndZeroVolumeCannotBeReportedAsAudioReady() {
         Map<String, Object> status = audibleStatus();
         status.put("channelImportance", 2);
         assertFalse(AlarmSettingsState.audioReady(status));
         status.put("channelImportance", 3);
         status.put("soundUsage", 5);
-        assertFalse(AlarmSettingsState.audioReady(status));
-        status.put("soundUsage", 4);
+        assertTrue(AlarmSettingsState.audioReady(status));
+        status.put("soundUsage", null);
+        assertTrue(AlarmSettingsState.audioReady(status));
         status.put("alarmVolume", 0);
         assertFalse(AlarmSettingsState.audioReady(status));
+    }
+
+    @Test
+    public void failedCriticalReadsCannotConfirmAlarmReadinessFromStaleValues() {
+        for (String group : List.of("notificationsEnabled", "channel", "alarmVolume",
+                "alarmStreamMuted", "dndPolicy")) {
+            Map<String, Object> status = audibleStatus();
+            status.put("readErrors", List.of(group));
+            assertFalse(group, AlarmSettingsState.audioReady(status));
+        }
     }
 
     @Test

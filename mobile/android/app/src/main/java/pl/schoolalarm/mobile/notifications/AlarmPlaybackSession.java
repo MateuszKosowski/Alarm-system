@@ -65,20 +65,28 @@ final class AlarmPlaybackSession {
     }
 
     void start(AlarmPlaybackRequests.Request request, String requestedAt) {
-        finish(current, "stopped", "replaced", false);
         Attempt attempt = new Attempt(request, requestedAt, request.deadlineMs);
-        current = attempt;
-        publish(attempt);
         String block = assess(attempt);
         if (block != null) {
-            finish(attempt, "blocked", block, true);
+            attempt.status = "blocked";
+            attempt.stopReason = block;
+            attempt.finishedAt = platform.utcNow();
+            publish(attempt);
+            if (!isActive()) platform.idle();
             return;
         }
         long remaining = attempt.deadline - platform.elapsedRealtimeMs();
         if (remaining <= 0) {
-            finish(attempt, "failed", "timeout", true);
+            attempt.status = "failed";
+            attempt.stopReason = "timeout";
+            attempt.finishedAt = platform.utcNow();
+            publish(attempt);
+            if (!isActive()) platform.idle();
             return;
         }
+        finish(current, "stopped", "replaced", false);
+        current = attempt;
+        publish(attempt);
         try {
             attempt.cancelTimeout = platform.scheduleTimeout(
                     () -> finish(attempt, "failed", "timeout", true), remaining);
@@ -116,6 +124,11 @@ final class AlarmPlaybackSession {
     void stopThrough(int lastCancelledToken, String reason) {
         if (current == null || current.request.token > lastCancelledToken) return;
         stop(null, reason);
+    }
+
+    void stopRemoteThrough(int lastCancelledToken, String reason) {
+        if (current == null || !current.request.source.remote) return;
+        stopThrough(lastCancelledToken, reason);
     }
 
     boolean isActive() {
@@ -188,6 +201,7 @@ final class AlarmPlaybackSession {
     private void publish(Attempt attempt) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("attemptId", attempt.request.token);
+        result.put("source", attempt.request.source.diagnosticName);
         result.put("requestedAt", attempt.requestedAt);
         result.put("startedAt", attempt.startedAt);
         result.put("finishedAt", attempt.finishedAt);

@@ -6,6 +6,54 @@ import org.junit.Test;
 
 public final class AlarmPlaybackRequestsTest {
     @Test
+    public void localTestDoesNotNeedPushOptInButAllRemoteSourcesDo() {
+        for (AlarmPlaybackRequests.Source source : AlarmPlaybackRequests.Source.values()) {
+            AlarmPlaybackRequests requests = new AlarmPlaybackRequests();
+            AlarmPlaybackRequests.Request request = requests.accept(source.diagnosticName, 6_000, source);
+            assertEquals(!source.remote, requests.isAllowed(request, false));
+            assertTrue(requests.isAllowed(request, true));
+        }
+    }
+
+    @Test
+    public void disablingRemoteReceptionLeavesQueuedAndClaimedLocalTestAllowed() {
+        AlarmPlaybackRequests requests = new AlarmPlaybackRequests();
+        AlarmPlaybackRequests.Request remote = requests.accept("remote", 6_000);
+        AlarmPlaybackRequests.Request local = requests.accept("local", 6_000,
+                AlarmPlaybackRequests.Source.LOCAL_TEST);
+        assertSame(remote, requests.cancelRemote());
+        assertNull(requests.claim(remote.key, remote.token));
+        assertSame(local, requests.claim(local.key, local.token));
+        assertTrue(requests.isAllowed(local, false));
+        assertFalse(requests.isAllowed(remote, true));
+    }
+
+    @Test
+    public void freshCancellationHasItsOwnKeyAfterOriginalIsTombstoned() {
+        AlarmPlaybackRequests requests = new AlarmPlaybackRequests();
+        AlarmPlaybackRequests.Request original = requests.accept("school_alarm_a", 6_000);
+        requests.cancel(original.key);
+        AlarmPlaybackRequests.Request cancellation = requests.accept("school_alarm_cancel_a", 8_000,
+                AlarmPlaybackRequests.Source.SCHOOL_ALARM_CANCEL);
+        assertNotNull(cancellation);
+        assertTrue(requests.isAllowed(cancellation, true));
+        assertFalse(requests.isAllowed(original, true));
+        assertNull(requests.accept(cancellation.key, 9_000, cancellation.source));
+    }
+
+    @Test
+    public void cancellationCannotReplaceAnotherPendingAlarmButCanPlayAfterItFinishes() {
+        AlarmPlaybackRequests requests = new AlarmPlaybackRequests();
+        AlarmPlaybackRequests.Request newest = requests.accept("school_alarm_b", 6_000);
+        AlarmPlaybackRequests.Request cancellation = requests.accept("school_alarm_cancel_a", 6_000,
+                AlarmPlaybackRequests.Source.SCHOOL_ALARM_CANCEL);
+        assertTrue(requests.cancellationBlockedByAnotherAlarm(cancellation));
+        assertFalse(requests.isAllowed(cancellation, true));
+        requests.finished(newest.token);
+        assertFalse(requests.cancellationBlockedByAnotherAlarm(cancellation));
+        assertTrue(requests.isAllowed(cancellation, true));
+    }
+    @Test
     public void duplicateStartsCannotReplayEvenAfterCompletionOrCancellation() {
         AlarmPlaybackRequests requests = new AlarmPlaybackRequests();
         AlarmPlaybackRequests.Request first = requests.accept("first", 6_000);

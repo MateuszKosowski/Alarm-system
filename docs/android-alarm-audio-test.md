@@ -63,6 +63,9 @@ rozciągać na Samsung/Xiaomi ani na własne odtwarzanie po Pushy w tle.
 
 ## Zakres wersji testowej (build 2)
 
+Ta instrukcja dotyczy historycznego eksperymentu. W buildzie 4 usunięto osobną
+próbę „Sprawdź sam dźwięk”: [bieżąca instrukcja](android-unified-alarm-audio.md).
+
 Kolejny build 3 podłącza własny odtwarzacz do Pushy. Jego zakres i instrukcję
 opisuje [test dźwięku zdalnego](android-remote-alarm-audio.md).
 

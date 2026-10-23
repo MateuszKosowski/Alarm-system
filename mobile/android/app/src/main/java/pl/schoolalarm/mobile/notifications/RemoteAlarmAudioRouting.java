@@ -15,12 +15,11 @@ final class RemoteAlarmAudioRouting {
     private RemoteAlarmAudioRouting() {
     }
 
-    static void post(String key, boolean cancelled, Player player, Publisher publisher) {
+    static String post(String key, boolean cancelled, Player player, Publisher publisher) {
         if (cancelled) {
             try { player.stop(key); }
             catch (RuntimeException ignored) { /* The visual cancellation still needs to be posted. */ }
-            publisher.post(true);
-            return;
+            key = cancellationKey(key);
         }
         String result;
         try {
@@ -31,12 +30,13 @@ final class RemoteAlarmAudioRouting {
             catch (RuntimeException ignored) { /* Still retain the existing visual delivery. */ }
             // A failed player request must not prevent the existing notification fallback.
             publisher.post(false);
-            return;
+            return "foreground_start_rejected";
         }
         boolean playerOwnsSound = "accepted".equals(result) || "duplicate".equals(result);
         try {
             // Expiry must not accidentally become an audible legacy fallback either.
-            publisher.post(playerOwnsSound || "expired".equals(result));
+            publisher.post(playerOwnsSound || "expired".equals(result)
+                    || "another_alarm_active".equals(result));
         } catch (RuntimeException failedNotification) {
             // Never leave an unaccompanied alarm playing when posting its notification failed.
             if (playerOwnsSound) {
@@ -45,6 +45,13 @@ final class RemoteAlarmAudioRouting {
             }
             throw failedNotification;
         }
+        return result;
+    }
+
+    static String cancellationKey(String key) {
+        return key.startsWith("school_alarm_")
+                ? "school_alarm_cancel_" + key.substring("school_alarm_".length())
+                : "cancel_" + key;
     }
 
     static long remainingMillis(long lifetimeMillis, long elapsedMillis) {

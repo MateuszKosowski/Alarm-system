@@ -74,6 +74,21 @@ public final class AlarmPlaybackSessionTest {
     }
 
     @Test
+    public void expiredQueuedRequestCannotInterruptAnotherPlayingAlarm() {
+        Fixture fixture = new Fixture();
+        AlarmPlaybackRequests.Request expired = fixture.requests.accept("expired", 1_000);
+        fixture.start("current");
+        FakePlayback current = fixture.platform.latest();
+        current.callbacks.prepared();
+        fixture.platform.now = 1_001;
+        fixture.session.start(expired, "2026-10-23T12:00:00.000Z");
+        assertTrue(fixture.session.isActive());
+        assertEquals(0, current.releases);
+        assertEquals(1, fixture.platform.playbacks.size());
+        assertEquals("timeout", fixture.platform.snapshot.get("stopReason"));
+    }
+
+    @Test
     public void delayedStopAllCannotStopRequestAcceptedAfterDisablingTheOldReceiver() {
         Fixture fixture = new Fixture();
         fixture.start("old");
@@ -84,6 +99,33 @@ public final class AlarmPlaybackSessionTest {
         newest.callbacks.prepared();
         assertEquals("playing", fixture.platform.snapshot.get("status"));
         assertEquals(0, newest.releases);
+    }
+
+    @Test
+    public void remoteDisableNeverStopsAnActiveLocalTest() {
+        Fixture fixture = new Fixture();
+        AlarmPlaybackRequests.Request local = fixture.requests.accept("local_test", 6_000,
+                AlarmPlaybackRequests.Source.LOCAL_TEST);
+        fixture.session.start(local, "2026-10-23T12:00:00.000Z");
+        fixture.platform.latest().callbacks.prepared();
+        fixture.session.stopRemoteThrough(local.token, "remote_disabled");
+        assertEquals("playing", fixture.platform.snapshot.get("status"));
+        assertEquals("local_test", fixture.platform.snapshot.get("source"));
+        assertEquals(0, fixture.platform.latest().releases);
+    }
+
+    @Test
+    public void blockedCancellationDoesNotReleaseAnUnrelatedPlayingAlarm() {
+        Fixture fixture = new Fixture();
+        fixture.start("school_alarm_b");
+        FakePlayback alarm = fixture.platform.latest();
+        alarm.callbacks.prepared();
+        AlarmPlaybackRequests.Request cancellation = fixture.requests.accept("school_alarm_cancel_a", 6_000,
+                AlarmPlaybackRequests.Source.SCHOOL_ALARM_CANCEL);
+        fixture.session.start(cancellation, "2026-10-23T12:00:00.000Z");
+        assertEquals(0, alarm.releases);
+        assertTrue(fixture.session.isActive());
+        assertEquals(1, fixture.platform.playbacks.size());
     }
 
     @Test
@@ -317,7 +359,9 @@ public final class AlarmPlaybackSessionTest {
 
         FakePlatform(AlarmPlaybackRequests requests) { this.requests = requests; }
         public Map<String, Object> readSettings() { return settings; }
-        public boolean requestAllowed(AlarmPlaybackRequests.Request request) { return requests.isAllowed(request); }
+        public boolean requestAllowed(AlarmPlaybackRequests.Request request) {
+            return requests.isAllowed(request, true);
+        }
         public AlarmPlaybackSession.Playback createPlayback(AlarmPlaybackSession.Callbacks callbacks) throws Exception {
             if (failSetup) throw new Exception("setup");
             FakePlayback playback = new FakePlayback(callbacks);

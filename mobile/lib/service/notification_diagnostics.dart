@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import '../model/alarm_audio_test.dart';
 import '../model/notification_settings.dart';
 import '../model/push_status.dart';
 import '../model/remote_alarm_audio.dart';
@@ -13,11 +12,6 @@ abstract final class NotificationDiagnostics {
     PushStatus? pushStatus,
     DateTime? lastTestAt,
     bool testSent = false,
-    AlarmAudioTestSnapshot? audioTest,
-    bool? audioTestHeard,
-    DateTime? audioTestObservedAt,
-    bool? audioTestSettingsChanged,
-    bool audioTestStatusAvailable = true,
     RemoteAlarmAudioSnapshot? remoteAudio,
     bool remoteAudioStatusAvailable = false,
     DateTime? capturedAt,
@@ -26,23 +20,13 @@ abstract final class NotificationDiagnostics {
     // Never include the raw platform snapshot, sound URIs, or fingerprints.
     final snapshot = settings.diagnosticSnapshot;
     final report = <String, Object?>{
-      'schemaVersion': 3,
+      'schemaVersion': 4,
       'capturedAt': _timestamp(capturedAt ?? DateTime.now()),
       'device': snapshot['device'],
       'configuration': snapshot['configuration'],
       'localTest': <String, Object?>{
         'lastRequestedAt': _timestamp(lastTestAt),
         'status': testSent ? 'notification_posted' : 'not_run',
-      },
-      'audioTest': {
-        ...?audioTest?.diagnosticSnapshot,
-        if (audioTest == null) 'status': 'not_run',
-        'statusAvailable': audioTestStatusAvailable,
-        'settingsChangedSinceAttempt': audioTestSettingsChanged,
-        'manualObservation': {
-          'heard': audioTestHeard,
-          'observedAt': _timestamp(audioTestObservedAt),
-        },
       },
       'remoteAudio': {
         ...?remoteAudio?.diagnosticSnapshot,

@@ -1,4 +1,12 @@
-import 'alarm_audio_test.dart';
+enum AlarmAudioFocusResult {
+  notRequested('not_requested'),
+  granted('granted'),
+  denied('denied'),
+  unknown('unknown');
+
+  const AlarmAudioFocusResult(this.code);
+  final String code;
+}
 
 enum RemoteAlarmAudioStatus {
   notRun('not_run'),
@@ -15,10 +23,11 @@ enum RemoteAlarmAudioStatus {
   final String code;
 }
 
-/// Last native remote playback attempt. Completion never establishes audibility.
+/// Last native alarm playback attempt. Completion never establishes audibility.
 /// The allowlist excludes payloads, event identifiers, sound URIs and errors.
 class RemoteAlarmAudioSnapshot {
   const RemoteAlarmAudioSnapshot._({
+    required this.source,
     required this.attemptId,
     required this.requestedAt,
     required this.startedAt,
@@ -31,6 +40,9 @@ class RemoteAlarmAudioSnapshot {
 
   factory RemoteAlarmAudioSnapshot.fromMap(Map<Object?, Object?> values) =>
       RemoteAlarmAudioSnapshot._(
+        source: _sources.contains(values['source'])
+            ? values['source'] as String
+            : null,
         attemptId: switch (values['attemptId']) {
           int value when value >= 0 => value,
           _ => null,
@@ -54,6 +66,7 @@ class RemoteAlarmAudioSnapshot {
             : null,
       );
 
+  final String? source;
   final int? attemptId;
   final DateTime? requestedAt;
   final DateTime? startedAt;
@@ -64,6 +77,7 @@ class RemoteAlarmAudioSnapshot {
   final bool? foregroundServiceStarted;
 
   Map<String, Object?> get diagnosticSnapshot => {
+    'source': source,
     'attemptId': attemptId,
     'requestedAt': requestedAt?.toUtc().toIso8601String(),
     'startedAt': startedAt?.toUtc().toIso8601String(),
@@ -77,6 +91,13 @@ class RemoteAlarmAudioSnapshot {
   static DateTime? _date(Object? value) =>
       value is String ? DateTime.tryParse(value)?.toUtc() : null;
 
+  static const _sources = {
+    'local_test',
+    'push_test',
+    'school_alarm',
+    'school_alarm_cancel',
+  };
+
   static const _stopReasons = {
     'notifications_disabled',
     'channel_disabled',
@@ -88,6 +109,7 @@ class RemoteAlarmAudioSnapshot {
     'foreground_start_rejected',
     'foreground_promotion_failed',
     'notification_post_failed',
+    'another_alarm_active',
     'player_setup_failed',
     'prepare_failed',
     'audio_focus_denied',

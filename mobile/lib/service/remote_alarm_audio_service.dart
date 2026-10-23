@@ -11,7 +11,7 @@ class RemoteAlarmAudioUnavailable implements Exception {
   const RemoteAlarmAudioUnavailable();
 }
 
-/// Reads the persisted native remote attempt without starting or stopping audio.
+/// Reads the persisted native alarm attempt without starting or stopping audio.
 class AndroidRemoteAlarmAudioService implements RemoteAlarmAudioService {
   const AndroidRemoteAlarmAudioService();
 

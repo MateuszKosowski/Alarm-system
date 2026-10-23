@@ -8,19 +8,37 @@ import java.util.Map;
 final class AlarmPlaybackRequests {
     static final int HISTORY_LIMIT = 128;
 
+    enum Source {
+        LOCAL_TEST("local_test", false),
+        PUSH_TEST("push_test", true),
+        SCHOOL_ALARM("school_alarm", true),
+        SCHOOL_ALARM_CANCEL("school_alarm_cancel", true);
+
+        final String diagnosticName;
+        final boolean remote;
+
+        Source(String diagnosticName, boolean remote) {
+            this.diagnosticName = diagnosticName;
+            this.remote = remote;
+        }
+    }
+
     static final class Request {
         final String key;
         final int token;
         final long deadlineMs;
+        final Source source;
         boolean claimed;
         boolean cancelled;
+        boolean finished;
         boolean retryFallback;
         String fallbackResult;
 
-        Request(String key, int token, long deadlineMs) {
+        Request(String key, int token, long deadlineMs, Source source) {
             this.key = key;
             this.token = token;
             this.deadlineMs = deadlineMs;
+            this.source = source;
         }
     }
 
@@ -28,10 +46,15 @@ final class AlarmPlaybackRequests {
     private int sequence;
 
     synchronized Request accept(String key, long deadlineMs) {
-        if (key == null || key.isEmpty() || key.length() > 256 || history.containsKey(key)) return null;
+        return accept(key, deadlineMs, Source.SCHOOL_ALARM);
+    }
+
+    synchronized Request accept(String key, long deadlineMs, Source source) {
+        if (key == null || key.isEmpty() || key.length() > 256 || source == null
+                || history.containsKey(key)) return null;
         trimForInsert();
         if (history.size() >= HISTORY_LIMIT) return null;
-        Request request = new Request(key, ++sequence, deadlineMs);
+        Request request = new Request(key, ++sequence, deadlineMs, source);
         history.put(key, request);
         return request;
     }
@@ -95,8 +118,44 @@ final class AlarmPlaybackRequests {
         return latest;
     }
 
+    synchronized Request cancelRemote() {
+        Request latest = null;
+        for (Request request : history.values()) {
+            if (!request.source.remote) continue;
+            request.cancelled = true;
+            request.retryFallback = false;
+            request.fallbackResult = null;
+            latest = request;
+        }
+        return latest;
+    }
+
     synchronized boolean isAllowed(Request request) {
         return history.get(request.key) == request && !request.cancelled;
+    }
+
+    synchronized boolean isAllowed(Request request, boolean pushEnabled) {
+        return isAllowed(request) && (!request.source.remote || pushEnabled)
+                && !cancellationBlockedByAnotherAlarm(request);
+    }
+
+    synchronized boolean cancellationBlockedByAnotherAlarm(Request request) {
+        if (request.source != Source.SCHOOL_ALARM_CANCEL) return false;
+        String originalKey = request.key.replaceFirst("^school_alarm_cancel_", "school_alarm_");
+        for (Request other : history.values()) {
+            if (other.source == Source.SCHOOL_ALARM && !other.cancelled && !other.finished
+                    && !other.key.equals(originalKey)) return true;
+        }
+        return false;
+    }
+
+    synchronized void finished(int token) {
+        for (Request request : history.values()) {
+            if (request.token == token) {
+                request.finished = true;
+                return;
+            }
+        }
     }
 
     synchronized boolean isLatest(int token) {

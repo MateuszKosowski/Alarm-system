@@ -1,5 +1,8 @@
 # Dźwięk alarmu po Pushy — build 3
 
+Opis historyczny. Aktualny build 4 ujednolica wszystkie ścieżki i usuwa osobną
+próbę dźwięku: [bieżąca instrukcja](android-unified-alarm-audio.md).
+
 Wersja `0.1.0+3` podłącza osobny odtwarzacz do poprawnie zweryfikowanego
 alarmu szkolnego i indywidualnego testu Pushy. To kolejny etap po lokalnym
 [porównaniu dźwięku w buildzie 2](android-alarm-audio-test.md).

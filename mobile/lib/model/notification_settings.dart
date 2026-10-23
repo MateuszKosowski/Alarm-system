@@ -214,12 +214,12 @@ class NotificationSettings {
       channelImportance != null &&
       channelImportance! >= 3 &&
       soundEnabled &&
-      soundUsage == 4 &&
       isKnown('alarmVolume') &&
       alarmVolume > 0 &&
       alarmVolumeMax > 0 &&
       isKnown('alarmStreamMuted') &&
       alarmStreamMuted == false &&
+      isKnown('dndPolicy') &&
       dndAllowance == AlarmAllowance.allowed;
 
   /// Explicit allowlist: no sound URI, token, personal data or raw errors.

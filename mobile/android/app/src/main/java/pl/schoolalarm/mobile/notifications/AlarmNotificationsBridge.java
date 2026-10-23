@@ -23,7 +23,6 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
 
     private final Activity activity;
     private final AlarmNotificationService service;
-    private final AndroidAlarmAudioTest audioTest;
     private final MethodChannel channel;
     private final SharedPreferences permissionPreferences;
     private MethodChannel.Result pendingPermissionResult;
@@ -32,7 +31,6 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
     public AlarmNotificationsBridge(Activity activity, FlutterEngine flutterEngine) {
         this.activity = activity;
         service = new AlarmNotificationService(activity);
-        audioTest = new AndroidAlarmAudioTest(activity, service);
         permissionPreferences = activity.getSharedPreferences(
                 "notification_permissions", Context.MODE_PRIVATE);
         channel = new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), METHOD_CHANNEL);
@@ -75,27 +73,10 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                     result.success(null);
                     break;
                 case "showTest":
-                    audioTest.stop("notification_test_started", null);
                     result.success(service.showTest());
-                    break;
-                case "startAlarmAudioTest":
-                    service.cancelTest();
-                    result.success(audioTest.start());
-                    break;
-                case "getAlarmAudioTestStatus":
-                    result.success(audioTest.getStatus());
                     break;
                 case "getRemoteAlarmAudioStatus":
                     result.success(AlarmPlaybackService.getStatus(activity));
-                    break;
-                case "stopAlarmAudioTest":
-                    Object expectedAttempt = call.argument("attemptId");
-                    Integer attemptId = expectedAttempt instanceof Number
-                            ? ((Number) expectedAttempt).intValue() : null;
-                    Object requestedReason = call.argument("reason");
-                    String stopReason = "screen_hidden".equals(requestedReason) || "restarted".equals(requestedReason)
-                            ? (String) requestedReason : "user_stopped";
-                    result.success(audioTest.stop(stopReason, attemptId));
                     break;
                 case "stopTestVibration":
                     service.stopTestVibration();
@@ -223,7 +204,6 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
 
     public void dispose() {
         disposed = true;
-        audioTest.dispose();
         channel.setMethodCallHandler(null);
         service.stopTestVibration();
         if (pendingPermissionResult != null) {
@@ -233,11 +213,4 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
         }
     }
 
-    public void onStop() {
-        audioTest.onStop();
-    }
-
-    public void onResume() {
-        audioTest.onResume();
-    }
 }

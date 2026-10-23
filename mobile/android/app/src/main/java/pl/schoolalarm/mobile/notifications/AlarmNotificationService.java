@@ -22,22 +22,26 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import pl.schoolalarm.mobile.MainActivity;
 import pl.schoolalarm.mobile.R;
 
-/** Preserves the user's alarm channel; remote alarms can own a separate finite sound. */
+/** Preserves the user's channel while all alarm cues use the same finite sound engine. */
 public final class AlarmNotificationService {
     public static final String CHANNEL_ID = "school_alarms_v2";
     public static final String ACTION_OPEN_TEST = "pl.schoolalarm.mobile.OPEN_ALARM_TEST";
     static final String ACTION_DISMISS_TEST = "pl.schoolalarm.mobile.DISMISS_ALARM_TEST";
+    static final String EXTRA_LOCAL_TEST_KEY = "localTestKey";
     private static final int TEST_NOTIFICATION_ID = 9107;
     private static final String TEST_TAG = "local_alarm_test";
     private static final int PUSH_TEST_NOTIFICATION_ID = 9_109;
     private static final String PUSH_TEST_TAG = "remote_alarm_test";
     private static final Object REMOTE_HAPTICS_LOCK = new Object();
     private static String remoteHapticsKey;
+    private static boolean hapticsAreRemote;
+    private static String localTestKey;
     // A new channel version is necessary: Android does not update an existing channel's pattern.
     // The finite channel effect also matches remote haptics if Android schedules it later.
     private static final long[] VIBRATION_PATTERN = {0, 1_400, 250, 1_400, 250, 1_400};
@@ -45,13 +49,11 @@ public final class AlarmNotificationService {
     private final Context context;
     private final NotificationManager manager;
     private final AudioManager audio;
-    private final AlarmTestVibration testVibration;
 
     public AlarmNotificationService(Context context) {
         this.context = context.getApplicationContext();
         manager = this.context.getSystemService(NotificationManager.class);
         audio = this.context.getSystemService(AudioManager.class);
-        testVibration = AndroidAlarmTestVibration.get(this.context);
     }
 
     public Map<String, Object> getStatus() {
@@ -252,6 +254,9 @@ public final class AlarmNotificationService {
         if (!AlarmSettingsState.canRunTest(status)) {
             throw new NotReadyException(status);
         }
+        stopTestVibration();
+        String playbackKey = "local_test_" + UUID.randomUUID();
+        synchronized (REMOTE_HAPTICS_LOCK) { localTestKey = playbackKey; }
         Intent launchApp = new Intent(context, MainActivity.class)
                 .setAction(ACTION_OPEN_TEST)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -259,9 +264,11 @@ public final class AlarmNotificationService {
         PendingIntent contentIntent = PendingIntent.getActivity(context, TEST_NOTIFICATION_ID,
                 launchApp, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent deleteIntent = PendingIntent.getBroadcast(context, TEST_NOTIFICATION_ID,
-                new Intent(context, AlarmTestDismissReceiver.class).setAction(ACTION_DISMISS_TEST),
+                new Intent(context, AlarmTestDismissReceiver.class).setAction(ACTION_DISMISS_TEST)
+                        .setData(Uri.parse("alarmsystem://dismiss-local-test/" + playbackKey))
+                        .putExtra(EXTRA_LOCAL_TEST_KEY, playbackKey),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(context, CHANNEL_ID)
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm_notification)
                 .setContentTitle("TEST — AlarmSystem")
                 .setContentText("Alarm testowy — to tylko próba.")
@@ -273,15 +280,13 @@ public final class AlarmNotificationService {
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(false)
                 .setWhen(System.currentTimeMillis())
-                .setShowWhen(true)
-                .build();
-        // Sound remains owned by the existing channel; only the local vibration test repeats.
+                .setShowWhen(true);
         try {
-            stopTestVibration();
-            manager.notify(TEST_TAG, TEST_NOTIFICATION_ID, notification);
-            if (AlarmSettingsState.vibrationAllowed(status)) testVibration.start();
+            postNotification(playbackKey, false, true, AlarmPlaybackSession.TIMEOUT_MS, builder,
+                    notification -> manager.notify(TEST_TAG, TEST_NOTIFICATION_ID, notification));
+            if (AlarmSettingsState.vibrationAllowed(status)) playHaptics(playbackKey, false);
         } catch (RuntimeException exception) {
-            cancelTest();
+            cancelTest(playbackKey);
             throw exception;
         }
         return status;
@@ -327,12 +332,12 @@ public final class AlarmNotificationService {
         long remaining = RemoteAlarmAudioRouting.remainingMillis(remainingMillis,
                 SystemClock.elapsedRealtime() - enteredAt);
         if (remaining <= 0) return "expired";
-        postRemoteNotification(playbackKey, false, remaining, builder,
+        postNotification(playbackKey, false, false, remaining, builder,
                 notification -> manager.notify(PUSH_TEST_TAG, PUSH_TEST_NOTIFICATION_ID, notification));
         // Respect the channel's vibration setting. The effect is finite even during deep sleep.
         if (AlarmSettingsState.vibrationAllowed(status)) {
             try {
-                playRemoteHaptics(playbackKey);
+                playHaptics(playbackKey, true);
             } catch (RuntimeException ignored) {
                 // The notification has already been handed to Android; a haptics failure keeps it.
                 audible = false;
@@ -383,10 +388,12 @@ public final class AlarmNotificationService {
             clearSchoolAlarm(alarmId);
             return "expired";
         }
-        postRemoteNotification(playbackKey, cancelled, remaining, builder,
+        String playbackResult = postNotification(playbackKey, cancelled, false,
+                cancelled ? AlarmPlaybackSession.TIMEOUT_MS : remaining, builder,
                 notification -> manager.notify("school_alarm_" + alarmId, 0, notification));
-        if (!cancelled && AlarmSettingsState.vibrationAllowed(settings)) {
-            try { playRemoteHaptics(playbackKey); }
+        if (!"another_alarm_active".equals(playbackResult) && AlarmSettingsState.vibrationAllowed(settings)) {
+            try { playHaptics(cancelled ? RemoteAlarmAudioRouting.cancellationKey(playbackKey)
+                    : playbackKey, true); }
             catch (RuntimeException failure) { audible = false; }
         }
         return audible ? "displayed" : "sound_blocked";
@@ -394,6 +401,7 @@ public final class AlarmNotificationService {
 
     public void clearSchoolAlarm(String alarmId) {
         stopRemoteSignals("school_alarm_" + alarmId);
+        stopRemoteSignals("school_alarm_cancel_" + alarmId);
         if (manager != null) manager.cancel("school_alarm_" + alarmId, 0);
     }
 
@@ -401,13 +409,14 @@ public final class AlarmNotificationService {
         void post(Notification notification);
     }
 
-    private void postRemoteNotification(String key, boolean cancelled, long remainingMillis,
+    private String postNotification(String key, boolean cancelled, boolean local, long remainingMillis,
                                         Notification.Builder builder,
                                         NotificationPoster poster) {
-        RemoteAlarmAudioRouting.post(key, cancelled, new RemoteAlarmAudioRouting.Player() {
+        return RemoteAlarmAudioRouting.post(key, cancelled, new RemoteAlarmAudioRouting.Player() {
             @Override
             public String start(String eventKey) {
-                return AlarmPlaybackService.start(context, eventKey, remainingMillis);
+                return local ? AlarmPlaybackService.startLocal(context, eventKey)
+                        : AlarmPlaybackService.start(context, eventKey, remainingMillis);
             }
 
             @Override
@@ -431,29 +440,46 @@ public final class AlarmNotificationService {
         });
     }
 
-    private void playRemoteHaptics(String key) {
+    private void playHaptics(String key, boolean remote) {
         synchronized (REMOTE_HAPTICS_LOCK) {
-            testVibration.stop();
+            cancelHaptics(context);
             remoteHapticsKey = null;
             AndroidPushTestVibration.play(context);
             remoteHapticsKey = key;
+            hapticsAreRemote = remote;
         }
     }
 
     private void stopRemoteSignals(String key) {
         try { AlarmPlaybackService.stop(context, key); }
         catch (RuntimeException ignored) { /* Retain the visual cancellation if service cleanup fails. */ }
-        stopRemoteHaptics(context, key);
+        stopCueHaptics(context, key);
     }
 
     /** A null key stops the current remote cue; a specific key never stops a newer alarm's cue. */
     static void stopRemoteHaptics(Context context, String key) {
         synchronized (REMOTE_HAPTICS_LOCK) {
-            if (remoteHapticsKey != null && (key == null || key.equals(remoteHapticsKey))) {
-                AndroidAlarmTestVibration.get(context).stop();
+            if (remoteHapticsKey != null && hapticsAreRemote
+                    && (key == null || key.equals(remoteHapticsKey))) {
+                cancelHaptics(context);
                 remoteHapticsKey = null;
             }
         }
+    }
+
+    static void stopCueHaptics(Context context, String key) {
+        synchronized (REMOTE_HAPTICS_LOCK) {
+            if (key != null && key.equals(remoteHapticsKey)) {
+                cancelHaptics(context);
+                remoteHapticsKey = null;
+            }
+        }
+    }
+
+    private static void cancelHaptics(Context context) {
+        AndroidAlarmTestVibration.get(context).stop();
+        Vibrator vibrator = context.getSystemService(Vibrator.class);
+        if (vibrator != null) vibrator.cancel();
     }
 
     public static final class NotReadyException extends RuntimeException {
@@ -469,23 +495,40 @@ public final class AlarmNotificationService {
         }
     }
 
-    /** Stops the finite test cue while retaining the notification in Android's drawer. */
+    /** Stops only the current local sound and haptics, retaining its notification in the drawer. */
     public void stopTestVibration() {
+        String key;
         synchronized (REMOTE_HAPTICS_LOCK) {
-            testVibration.stop();
-            remoteHapticsKey = null;
+            key = localTestKey;
+            localTestKey = null;
         }
+        if (key == null) return;
+        AlarmPlaybackService.stop(context, key);
+        stopCueHaptics(context, key);
     }
 
     /** Explicit removal requested by the user, or cleanup after a failed test start. */
     public void cancelTest() {
-        try {
-            stopTestVibration();
-        } finally {
-            if (manager != null) {
-                manager.cancel(TEST_TAG, TEST_NOTIFICATION_ID);
-            }
+        cancelTest(null, false);
+    }
+
+    /** A delayed dismissal from an older attempt must not stop its replacement. */
+    void cancelTest(String expectedKey) {
+        if (expectedKey == null) return;
+        cancelTest(expectedKey, true);
+    }
+
+    private void cancelTest(String expectedKey, boolean scoped) {
+        String key;
+        synchronized (REMOTE_HAPTICS_LOCK) {
+            if (scoped && !expectedKey.equals(localTestKey)) return;
+            key = localTestKey;
+            localTestKey = null;
+            if (manager != null) manager.cancel(TEST_TAG, TEST_NOTIFICATION_ID);
         }
+        if (key == null) return;
+        AlarmPlaybackService.stop(context, key);
+        stopCueHaptics(context, key);
     }
 
     private Map<String, Object> emptyStatus() {

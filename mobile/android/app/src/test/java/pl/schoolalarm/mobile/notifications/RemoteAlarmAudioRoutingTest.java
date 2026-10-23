@@ -72,11 +72,11 @@ public final class RemoteAlarmAudioRoutingTest {
     }
 
     @Test
-    public void cancellationStopsMatchingEventAndPublishesASilentUpdateWithoutStartingAudio() {
+    public void cancellationStopsOriginalThenPlaysADistinctCueWithoutChannelDoubling() {
         FakePlayer player = new FakePlayer("accepted");
         RemoteAlarmAudioRouting.post("school_alarm_a", true, player, silent -> {
             assertTrue(silent);
-            assertEquals(List.of("stop:school_alarm_a"), player.operations);
+            assertEquals(List.of("stop:school_alarm_a", "start:school_alarm_cancel_a"), player.operations);
         });
     }
 
@@ -86,7 +86,28 @@ public final class RemoteAlarmAudioRoutingTest {
         player.failStop = true;
         RemoteAlarmAudioRouting.post("school_alarm_a", true, player,
                 silent -> assertTrue(silent));
-        assertEquals(List.of("stop:school_alarm_a"), player.operations);
+        assertEquals(List.of("stop:school_alarm_a", "start:school_alarm_cancel_a"), player.operations);
+    }
+
+    @Test
+    public void cancellationNotificationFailureAbortsItsCueWithoutStoppingANewerAlarm() {
+        FakePlayer player = new FakePlayer("accepted");
+        try {
+            RemoteAlarmAudioRouting.post("school_alarm_a", true, player,
+                    silent -> { throw new IllegalStateException("notification rejected"); });
+            fail("Expected notification failure");
+        } catch (IllegalStateException expected) {
+            assertEquals(List.of("stop:school_alarm_a", "start:school_alarm_cancel_a",
+                    "abort:school_alarm_cancel_a"), player.operations);
+        }
+    }
+
+    @Test
+    public void cancellationBlockedByAnotherAlarmCannotFallBackToChannelAudio() {
+        FakePlayer player = new FakePlayer("another_alarm_active");
+        RemoteAlarmAudioRouting.post("school_alarm_a", true, player,
+                silent -> assertTrue(silent));
+        assertEquals(List.of("stop:school_alarm_a", "start:school_alarm_cancel_a"), player.operations);
     }
 
     @Test

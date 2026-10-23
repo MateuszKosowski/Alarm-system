@@ -1,10 +1,8 @@
 # AlarmSystem — Android
 
-Wersja testowa **0.1.0 / build 3** podłącza osobny odtwarzacz do alarmów
-odbieranych przez Pushy, również przy zamkniętym ekranie aplikacji.
-Instrukcja: [test dźwięku zdalnego](../docs/android-remote-alarm-audio.md).
-Lokalne porównanie z builda 2 pozostaje dostępne w **Pomoc i diagnostyka →
-Sprawdź sam dźwięk**: [próba dźwięku](../docs/android-alarm-audio-test.md).
+Wersja testowa **0.1.0 / build 4** używa jednego odtwarzacza do głównej próby,
+alarmów Pushy oraz odwołania alarmu. Usunięto osobny przycisk „Sprawdź sam dźwięk”.
+Instrukcja: [jeden mechanizm dźwięku](../docs/android-unified-alarm-audio.md).
 
 Aplikacja Flutter łączy się z backendem HTTPS: odczytuje rzeczywisty QR,
 rejestruje instalację, zapisuje jej token w magazynie szyfrowanym przez Android

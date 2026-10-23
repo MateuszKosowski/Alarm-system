@@ -76,6 +76,26 @@ void main() {
     },
   );
 
+  test(
+    'Shared alarm player readiness ignores inherited channel audio usage',
+    () {
+      for (final usage in [5, null]) {
+        final settings = NotificationSettings.fromMap(
+          snapshot()..['soundUsage'] = usage,
+        );
+        expect(settings.ready, isTrue);
+      }
+    },
+  );
+
+  test('A failed DND read cannot confirm stale allowance as ready', () {
+    final settings = NotificationSettings.fromMap(
+      snapshot()..['readErrors'] = ['dndPolicy'],
+    );
+    expect(settings.canRunTest, isTrue);
+    expect(settings.ready, isFalse);
+  });
+
   test('Low importance is enabled but cannot confirm an audible channel', () {
     final settings = NotificationSettings.fromMap(
       snapshot()..['channelImportance'] = 2,
