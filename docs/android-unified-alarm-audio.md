@@ -1,5 +1,8 @@
 # Jeden mechanizm dźwięku — build 4
 
+Opis historyczny ujednolicenia odtwarzacza. Aktualny build 6 przywraca również
+baner: [bieżąca instrukcja](android-build6-device-tests.md).
+
 Build `0.1.0+4` używa tego samego natywnego odtwarzacza do głównej próby
 lokalnej, indywidualnej próby Pushy, alarmu szkolnego i jego odwołania.
 Osobny przycisk „Sprawdź sam dźwięk” oraz wcześniejszy eksperymentalny

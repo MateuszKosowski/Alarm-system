@@ -17,6 +17,52 @@ import 'package:mobile/service/remote_alarm_audio_service.dart';
 import 'package:mobile/widgets/setup_status_line.dart';
 
 void main() {
+  testWidgets(
+    'Display settings are reachable without changing sound settings',
+    (tester) async {
+      final service = _FakeNotificationService(_settings());
+      final controller = NotificationSetupController(service);
+      addTearDown(controller.dispose);
+      await _pumpScreen(tester, controller);
+      await _tap(tester, 'notification-visual-settings-button');
+      expect(service.visualChannelCalls, 1);
+      expect(service.channelCalls, 0);
+      await _openDiagnostics(tester);
+      expect(find.text('Dźwięk i wibracje alarmu'), findsOneWidget);
+      await _tap(tester, 'notification-channel-settings-button');
+      expect(service.channelCalls, 1);
+      await _tap(tester, 'notification-visual-channel-settings-button');
+      expect(service.visualChannelCalls, 2);
+    },
+  );
+
+  for (final visualEnabled in [false, null]) {
+    testWidgets(
+      'Disabled trial opens the matching settings: visual=$visualEnabled',
+      (tester) async {
+        final service = _FakeNotificationService(
+          _settings(channelEnabled: false, visualChannelEnabled: visualEnabled),
+        );
+        final controller = NotificationSetupController(service);
+        addTearDown(controller.dispose);
+        await _pumpScreen(tester, controller);
+        expect(_enabled(tester, 'notification-test-button'), isFalse);
+        expect(
+        find.text('Powiadomienia: Wyłączone dla alarmów', findRichText: true),
+          visualEnabled == false ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const Key('notification-permission-button')),
+          findsNothing,
+        );
+        await _tap(tester, 'notification-test-settings-button');
+        expect(service.visualChannelCalls, visualEnabled == false ? 1 : 0);
+        expect(service.channelCalls, visualEnabled == false ? 0 : 1);
+        expect(service.showCalls, 0);
+      },
+    );
+  }
+
   testWidgets('Test stays disabled until notifications are enabled', (
     tester,
   ) async {
@@ -877,7 +923,7 @@ void main() {
     expect(report['remoteAudio']['status'], 'completed');
     expect(report['remoteAudio']['requestedAt'], '2026-10-23T11:00:00.000Z');
     expect(report['remoteAudio']['statusAvailable'], isTrue);
-    expect(report['schemaVersion'], 4);
+    expect(report['schemaVersion'], 5);
     expect(report, isNot(contains('audioTest')));
     expect(report['localTest']['status'], 'not_run');
     expect(report['remoteAudio'], isNot(contains('heard')));
@@ -1149,6 +1195,9 @@ NotificationSettings _settings({
   bool enabled = true,
   bool policyAccessGranted = true,
   bool channelBypassesDnd = true,
+  bool channelEnabled = true,
+  bool? visualChannelCreated,
+  bool? visualChannelEnabled,
   bool soundEnabled = true,
   int? soundUsage = 4,
   bool vibrationEnabled = true,
@@ -1164,7 +1213,9 @@ NotificationSettings _settings({
   notificationsEnabled: enabled,
   policyAccessGranted: policyAccessGranted,
   channelCreated: true,
-  channelEnabled: true,
+  channelEnabled: channelEnabled,
+  visualChannelCreated: visualChannelCreated,
+  visualChannelEnabled: visualChannelEnabled,
   channelBypassesDnd: channelBypassesDnd,
   soundEnabled: soundEnabled,
   soundUsage: soundUsage,
@@ -1193,6 +1244,7 @@ class _FakeNotificationService implements NotificationService {
   int policyCalls = 0;
   int dndExceptionCalls = 0;
   int channelCalls = 0;
+  int visualChannelCalls = 0;
   int soundCalls = 0;
   int cancelCalls = 0;
   int vibrationStopCalls = 0;
@@ -1246,6 +1298,11 @@ class _FakeNotificationService implements NotificationService {
   @override
   Future<void> openChannelSettings() async {
     channelCalls++;
+  }
+
+  @override
+  Future<void> openVisualChannelSettings() async {
+    visualChannelCalls++;
   }
 
   @override

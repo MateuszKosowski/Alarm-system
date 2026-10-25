@@ -33,6 +33,23 @@ void main() {
   );
 
   test(
+    'Visual notification settings are distinct from sound consent settings',
+    () async {
+      final methods = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methods.add(call.method);
+        return null;
+      });
+      const service = AndroidNotificationService();
+
+      await service.openVisualChannelSettings();
+      await service.openChannelSettings();
+
+      expect(methods, ['openVisualChannelSettings', 'openChannelSettings']);
+    },
+  );
+
+  test(
     'Unsupported DND settings screens return a safe actionable error',
     () async {
       messenger.setMockMethodCallHandler(channel, (_) async {

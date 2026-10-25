@@ -9,7 +9,7 @@ final class RemoteAlarmAudioRouting {
     }
 
     interface Publisher {
-        void post(boolean silenceChannelAlert);
+        void post(boolean useVisualChannel);
     }
 
     private RemoteAlarmAudioRouting() {
@@ -34,9 +34,9 @@ final class RemoteAlarmAudioRouting {
         }
         boolean playerOwnsSound = "accepted".equals(result) || "duplicate".equals(result);
         try {
-            // Expiry must not accidentally become an audible legacy fallback either.
-            publisher.post(playerOwnsSound || "expired".equals(result)
-                    || "another_alarm_active".equals(result));
+            // The default visual channel is silent; it needs no group-level alert suppression.
+            // A user-selected visual sound owns audio itself and never runs the separate player.
+            publisher.post(AlarmChannelPolicy.usesVisualChannel(result));
         } catch (RuntimeException failedNotification) {
             // Never leave an unaccompanied alarm playing when posting its notification failed.
             if (playerOwnsSound) {

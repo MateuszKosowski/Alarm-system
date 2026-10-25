@@ -1,8 +1,12 @@
 # AlarmSystem — Android
 
-Wersja testowa **0.1.0 / build 4** używa jednego odtwarzacza do głównej próby,
+Wersja testowa **0.1.0 / build 6** przywraca możliwość wyskakiwania banera
+przy własnym odtwarzaniu dźwięku: [baner alarmu](../docs/android-alarm-banner.md).
+Zachowuje poprawkę builda 5 dotyczącą gubienia odświeżenia oczekującego
+za nieudanym odczytem serwera: [odzyskiwanie połączenia](../docs/android-connection-recovery.md).
+Zachowuje wspólny odtwarzacz z builda 4 do głównej próby,
 alarmów Pushy oraz odwołania alarmu. Usunięto osobny przycisk „Sprawdź sam dźwięk”.
-Instrukcja: [jeden mechanizm dźwięku](../docs/android-unified-alarm-audio.md).
+Instrukcja: [testy aktualnego builda na telefonach](../docs/android-build6-device-tests.md).
 
 Aplikacja Flutter łączy się z backendem HTTPS: odczytuje rzeczywisty QR,
 rejestruje instalację, zapisuje jej token w magazynie szyfrowanym przez Android
@@ -178,6 +182,8 @@ dostarczenia wiadomości przez Pushy ani fizycznego usłyszenia sygnału.
    bez wymagania tego dostępu. Aplikacja nie przełącza wyjątku kanału ani nie
    nadpisuje istniejących ustawień. Niedostępny ekran ma kolejne publiczne wejścia
    zastępcze; brak przełącznika na otwartym ekranie wymaga wybrania drugiej ścieżki.
+   Ustawienia banera otwiera osobny przycisk **Ustaw wyświetlanie alarmu**,
+   prowadzący do kategorii **Alarmy szkolne — na ekranie**.
 5. Sprawdź wyjątki aplikacji i dopuszczenie **alarmów** w globalnym DND. Na części
    realme wyjątek jest też w kanale **Alarmy szkolne**. Po powrocie widok ponownie
    odczyta dane systemowe. Dostęp DND, bypass kanału i dopuszczenie alarmów są
@@ -191,7 +197,7 @@ dostarczenia wiadomości przez Pushy ani fizycznego usłyszenia sygnału.
    Baner na górze ekranu chowa system Android; aplikacja nie ustawia jego czasu
    wyświetlania. Wpis pozostaje w rozwijanej liście powiadomień bez automatycznego
    usunięcia po czasie. Wyjście z konfiguracji i zamknięcie
-   aktywności zatrzymują wibrację, ale nie kasują wpisu.
+   aktywności zatrzymują lokalny dźwięk i wibrację, ale nie kasują wpisu.
    Przycisk **Zatrzymaj próbę** zatrzymuje sygnał i usuwa powiadomienie.
    Można też otworzyć powiadomienie lub przesunąć je w liście, żeby je usunąć.
 7. Sprawdź na telefonie widoczność powiadomienia, dźwięk i wibrację. Test jest
@@ -212,7 +218,7 @@ odbiór Pushy. Token przypisuje się automatycznie do backendu. Rozwijana
 **Diagnostyka połączenia** z ręcznym kopiowaniem tokenu pozostaje tylko w demonstracji.
 Wyjście z konfiguracji nie wyłącza odbiornika.
 
-Przetestuj zwykły tryb, wyciszony dzwonek oraz DND. Alarm używa atrybutów dźwięku
+Przetestuj zwykły tryb, wyciszony dzwonek oraz DND. Domyślny odtwarzacz używa atrybutów dźwięku
 `USAGE_ALARM`, dlatego korzysta z głośności alarmów zamiast dzwonka. Może zabrzmieć
 przy wyciszonym dzwonku, ale nie oznacza to obejścia wyzerowanej głośności alarmów
 czy całkowitej ciszy w DND. Dostęp DND i rzeczywiste `canBypassDnd()` kanału są
@@ -255,14 +261,18 @@ Na REDMI Note 15 (2510DRA23E, Android 16, HyperOS 3.0.302.0) lokalna próba
 działała z dźwiękiem przy niewyciszonym telefonie, ale w trybie cichym dawała
 tylko powiadomienie i wibracje. Kanał, dźwięk aplikacji i głośność alarmów były
 włączone; DND było wyłączone. Na sprawdzonych ekranach systemu nie znaleziono
-wyjątku trybu cichego. Problem pozostaje nierozwiązany; badanie opisano w
+wyjątku trybu cichego. Wynik aktualnego builda 6 na tym modelu pozostaje
+do sprawdzenia; wcześniejsze badanie opisano w
 [notatce Xiaomi / HyperOS](../docs/xiaomi-hyperos-settings-research.md).
 
 23 października 2026 użytkownik zgłosił podobny wynik na Samsungu Galaxy S23
 (SM-S911B, Android 16): w zwykłym trybie dźwięk jest słyszalny, a po wyciszeniu
 pozostają powiadomienie i wibracje. Eksport wskazuje profil Vibrate (ringerMode=1),
-DND wyłączone, dźwięk kanału włączony i głośność alarmów 73%. Problem pozostaje
-nierozwiązany. Porównanie urządzeń i zakres potwierdzonych prób opisuje
+DND wyłączone, dźwięk kanału włączony i głośność alarmów 73%.
+25 października tester potwierdził już poprawne działanie builda 6: zwykły dźwięk,
+wibracje, wyciszenie, „Nie przeszkadzać” oraz zablokowany ekran. Przy wyciszeniu
+wprost potwierdził dźwięk, wibracje i baner; odwołanie również zostało zgłoszone
+jako działające. Porównanie urządzeń i zakres potwierdzonych prób opisuje
 [zestawienie testów telefonów](../docs/android-alarm-device-tests.md).
 Źródła i plan kolejnych prób porównujących dźwięk powiadomienia z osobnym
 odtwarzaczem zawiera [dalsze badanie dźwięku alarmu](../docs/android-alarm-sound-next-steps.md).
@@ -275,14 +285,12 @@ zwykły efekt włącz/wyłącz. Rzeczywista siła nadal zależy od sprzętu, ust
 intensywności i ograniczeń systemu. Nie włączamy żadnych uprzywilejowanych flag
 omijania polityki DND ani nie zmieniamy ustawień telefonu.
 
-Wzór to 3 impulsy po 1400 ms rozdzielone przerwami po 250 ms. Efekt powtarza się, ale
-natywny timer zatrzymuje go po około 4700 ms. Powtarzanie zapobiega zastąpieniu go
-przez późniejszą jednorazową wibrację powiadomienia, które Android przetwarza
-asynchronicznie. Nowy test zatrzymuje poprzedni efekt i jego timer. Wyjście z ekranu,
-przycisk zatrzymania, odrzucenie powiadomienia i zakończenie aktywności również
-zatrzymują wibrację. Przy zamknięciu konfiguracji dźwięk systemowego powiadomienia
-może dokończyć swój krótki sygnał; jego natychmiastowe zatrzymanie zapewnia usunięcie
-powiadomienia. To mechanizm lokalnej próby; nie jest dowodem działania w tle po push.
+Wzór to 3 impulsy po 1400 ms rozdzielone przerwami po 250 ms. Jest przekazywany
+sprzętowi jako skończony efekt trwający około 4700 ms, bez powtarzania i bez timera
+Fluttera. Nowy sygnał zastępuje poprzedni efekt. Wyjście z ekranu lokalnej próby,
+przycisk zatrzymania, odrzucenie jej powiadomienia i zakończenie aktywności
+zatrzymują lokalny dźwięk i wibrację. Sprzątanie lokalnej próby nie zatrzymuje
+nowszego alarmu ze szkoły. Sam lokalny test nie dowodzi odbioru Pushy w tle.
 Wyłączona wibracja kanału lub brak sprzętu nie blokują testu powiadomienia;
 dodatkowa wibracja uruchamia się tylko przy potwierdzonych warunkach jej działania.
 
@@ -291,17 +299,20 @@ Samo wywołanie API nie potwierdza fizycznej wibracji. Powtarzanie testów bardz
 może podlegać systemowemu ograniczaniu dźwięków powiadomień.
 
 Implementacja wymaga Androida 8+. Na starszych systemach oraz innych platformach
-ekran zgłasza brak obsługi i nie oznacza konfiguracji jako ukończonej. Kanał ma stałe
-ID `school_alarms_v2`. Wersja v2 ma wzór wibracji zgodny z nowym, skończonym
-efektem odbiornika push. Przy aktualizacji z v1 trzeba sprawdzić ustawienia
-aktualnego kanału i ponownie włączyć jego wyjątek DND. Stary kanał nie jest
-usuwany, a odświeżanie nie zmienia ustawień istniejącego kanału.
+ekran zgłasza brak obsługi i nie oznacza konfiguracji jako ukończonej.
+Kanał `school_alarms_v2` zachowuje istniejące zgody na dźwięk i wibracje.
+Domyślne powiadomienie korzysta z cichego kanału `school_alarm_visual_v1`,
+a sygnał odtwarza wspólny `MediaPlayer` w krótkiej usłudze `mediaPlayback`.
+Wyłączenie dowolnego kanału blokuje publikację i nowy sygnał; aplikacja nie usuwa
+kanałów ani nie resetuje ich ustawień. Wyjątek DND rzeczywistego kanału
+wyświetlania trzeba oceniać osobno; nie zakładamy jego automatycznego przeniesienia.
 Natywna obsługa znajduje się w pakiecie `pl.schoolalarm.mobile.notifications`,
 połączonym z Flutterem przez `MethodChannel`. Nie wymaga nowej biblioteki powiadomień.
 
 To test **sygnalizacji lokalnej**. Nie sprawdza push, internetu, opóźnienia dostawcy,
-odbioru przy zamkniętej aplikacji ani pod zablokowanym ekranem. Nie używa harmonogramu,
-uprawnienia do dokładnych alarmów, odtwarzacza w tle ani pełnoekranowych intencji.
+odbioru przy zamkniętej aplikacji ani pod zablokowanym ekranem. Używa tego samego
+skończonego odtwarzacza co alarmy Pushy. Nie używa harmonogramu,
+uprawnienia do dokładnych alarmów ani pełnoekranowych intencji.
 
 Podstawy zachowania systemowego: [uprawnienie powiadomień](https://developer.android.com/develop/ui/compose/notifications/notification-permission),
 [dźwięk alarmów](https://developer.android.com/reference/android/media/AudioAttributes#USAGE_ALARM),

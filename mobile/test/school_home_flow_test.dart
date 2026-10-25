@@ -523,6 +523,8 @@ class _FakeNotificationService implements NotificationService {
   @override
   Future<void> openChannelSettings() async {}
   @override
+  Future<void> openVisualChannelSettings() async {}
+  @override
   Future<void> openAppNotificationSettings() async {}
 
   @override

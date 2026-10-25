@@ -651,6 +651,8 @@ class _FakeNotificationService implements NotificationService {
   int cancelCalls = 0;
   int vibrationStopCalls = 0;
   int dndExceptionCalls = 0;
+  int channelCalls = 0;
+  int visualChannelCalls = 0;
 
   @override
   Future<NotificationSettings> getStatus() async {
@@ -693,7 +695,15 @@ class _FakeNotificationService implements NotificationService {
   }
 
   @override
-  Future<void> openChannelSettings() async {}
+  Future<void> openChannelSettings() async {
+    channelCalls++;
+  }
+
+  @override
+  Future<void> openVisualChannelSettings() async {
+    visualChannelCalls++;
+  }
+
   @override
   Future<void> openAppNotificationSettings() async {}
 

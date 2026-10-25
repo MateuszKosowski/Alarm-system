@@ -1,7 +1,7 @@
 # AlarmSystem — wyniki prób dźwięku na telefonach
 
-Stan: 23 października 2026. Poniższa tabela dotyczy wersji testowej 0.1.0 /
-build 1; dalsze akapity uzupełniają ją o próby buildów 2 i 3.
+Stan: 25 października 2026. Poniższa tabela dotyczy wersji testowej 0.1.0 /
+build 1; dalsze akapity uzupełniają ją o późniejsze próby.
 Wyniki nie są gwarancją dla wszystkich wersji
 systemu, ustawień ani przyszłych alarmów.
 
@@ -31,7 +31,31 @@ jest w tym buildzie celowo bez sygnału, a lokalny przycisk nadal uruchamia
 starą ścieżkę powiadomienia. Zakres relacji opisuje
 [wynik builda 3](android-remote-alarm-audio.md#późniejsza-relacja-realme-12-pro).
 
-## Interpretacja wyniku Samsunga
+25 października po instalacji builda 6 i lokalnej próbie na realme 9
+użytkownik potwierdził poprawne działanie po przywróceniu banera.
+Następnie tester Pixela zgłosił dźwięk, wibracje i baner w zwykłym trybie
+oraz przy wyciszeniu, a także działanie w „Nie przeszkadzać”. Głośność
+sygnału reaguje na suwak alarmów. Kolejna relacja potwierdziła działanie przy
+zablokowanym ekranie, a diagnostyka schematu 5 potwierdziła build 6 i własny
+player z przyznanym fokusem podczas alarmu szkolnego (`ringerMode=0`,
+„Nie przeszkadzać” w tym eksporcie wyłączone). Odwołanie odebrano bez osobnej
+oceny jego sygnału.
+Następnie użytkownik zgłosił poprawne działanie realme 12 Pro+ na buildzie 6
+w zwykłym trybie, wibracjach, wyciszeniu, „Nie przeszkadzać” i przy blokadzie
+ekranu. Diagnostyka potwierdziła zakończone odtwarzanie alarmu szkolnego
+z przyznanym fokusem. W chwili eksportu aktywne DND dopuszczało alarmy,
+oba wyjątki kanałów były wyłączone, a specjalny dostęp DND nieprzyznany.
+Tester Samsunga S23 również potwierdził build 6 w pięciu scenariuszach:
+zwykły dźwięk, wibracje, wyciszenie, „Nie przeszkadzać” i zablokowany ekran.
+Przy wyciszeniu wymienił dźwięk, wibracje i baner, a przy blokadzie dźwięk
+i wibracje. Odwołanie w zwykłym trybie również zgłosił jako działające.
+Diagnostyka potwierdziła własny player z przyznanym fokusem, zakończone
+odtwarzanie i opublikowane powiadomienie. Ten zgłaszany wcześniej problem
+S23 jest więc rozwiązany w przetestowanej konfiguracji.
+Na test tego konkretnego APK oczekuje jeszcze Xiaomi:
+[plan i wyniki builda 6](android-build6-device-tests.md).
+
+## Interpretacja wcześniejszego wyniku Samsunga (build 1)
 
 Eksport z 22 października 2026, 22:29:21 UTC (23 października, 00:29 czasu
 polskiego) pokazuje włączone powiadomienia, dźwięk i wibracje kanału, ważność 4,
@@ -58,8 +82,9 @@ nie fizyczną słyszalność. Ten wynik wymaga ostrożnego opisu w aplikacji.
   To kolejna różnica, ale DND w porównywanych eksportach jest wyłączone.
   Nie ma jeszcze dowodu, że ten wyjątek naprawi zwykły profil Vibrate lub Mute.
 - Opisane próby builda 1 odtwarzały dźwięk z kanału powiadomień.
-  Nie przetestowano jeszcze oddzielnego odtwarzacza alarmowego na Xiaomi
-  ani Samsungu.
+  Na tamtym etapie nie przetestowano osobnego odtwarzacza na Xiaomi ani Samsungu.
+  Późniejszy build 6 przeszedł opisaną wyżej serię na S23; Xiaomi nadal oczekuje
+  na próbę aktualnego APK.
 
 ## Źródła i zakres ustawień Samsunga
 
@@ -77,12 +102,12 @@ Nie ma podstaw do podawania go jako naprawy AlarmSystem.
 Nie znaleziono pierwotnej dokumentacji Samsunga gwarantującej, że samo
 USAGE_ALARM w kanale pozwala ominąć profile Vibrate i Mute.
 
-## Najbliższa próba porównawcza
+## Historyczny plan porównania Samsunga
 
-Na S23 porównać ten sam test w profilach Normal, Vibrate i Mute,
+Przed udanym testem builda 6 planowano na S23 porównać ten sam test w profilach Normal, Vibrate i Mute,
 przy wyłączonym DND i pozostałych ustawieniach bez zmian. Normal i Vibrate
-mają już wynik relacjonowany przez użytkownika. Sprawdzenie Mute pozwoli
-ustalić, czy profil Vibrate jest istotną częścią problemu.
+miały wówczas wynik relacjonowany przez użytkownika. Sprawdzenie Mute miało
+ustalić, czy profil Vibrate był istotną częścią problemu.
 
 Badanie Xiaomi i sprawdzone ekrany opisuje
 [notatka HyperOS](xiaomi-hyperos-settings-research.md).

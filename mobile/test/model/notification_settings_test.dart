@@ -96,6 +96,107 @@ void main() {
     expect(settings.ready, isFalse);
   });
 
+  test(
+    'Older snapshots keep visual metadata unknown without blocking their test',
+    () {
+      final settings = NotificationSettings.fromMap(snapshot());
+      final configuration = settings.diagnosticSnapshot['configuration'] as Map;
+      expect(settings.canRunTest, isTrue);
+      expect(settings.visualChannelNeedsRepair, isFalse);
+      for (final field in [
+        'visualChannelCreated',
+        'visualChannelEnabled',
+        'visualChannelImportance',
+        'visualChannelSoundEnabled',
+        'visualChannelVibrationEnabled',
+        'visualChannelBypassesDnd',
+        'soundChannelImportance',
+        'legacyChannelBypassesDnd',
+        'notificationAudioOwner',
+      ]) {
+        expect(configuration[field], isNull, reason: field);
+      }
+    },
+  );
+
+  test(
+    'Visual channel blockage prevents local test and targets its settings',
+    () {
+      final settings = NotificationSettings.fromMap(
+        snapshot()..addAll({
+          'visualChannelCreated': true,
+          'visualChannelEnabled': false,
+          'visualChannelImportance': 0,
+        }),
+      );
+      expect(settings.canRunTest, isFalse);
+      expect(settings.ready, isFalse);
+      expect(settings.visualChannelNeedsRepair, isTrue);
+    },
+  );
+
+  test(
+    'Visual metadata exports safe facts without inventing popup guarantees',
+    () {
+      final settings = NotificationSettings.fromMap(
+        snapshot()..addAll({
+          'visualChannelCreated': true,
+          'visualChannelEnabled': true,
+          'visualChannelImportance': 4,
+          'visualChannelSoundEnabled': false,
+          'visualChannelVibrationEnabled': false,
+          'visualChannelBypassesDnd': false,
+          'soundChannelImportance': 3,
+          'legacyChannelBypassesDnd': true,
+          'notificationAudioOwner': 'player',
+          'visualSoundUri': 'private-uri',
+          'rawError': 'private-token',
+        }),
+      );
+      final configuration = settings.diagnosticSnapshot['configuration'] as Map;
+      expect(settings.canRunTest, isTrue);
+      expect(configuration['visualChannelImportance'], 4);
+      expect(configuration['soundChannelImportance'], 3);
+      expect(configuration['visualChannelBypassesDnd'], isFalse);
+      expect(configuration['legacyChannelBypassesDnd'], isTrue);
+      expect(configuration['notificationAudioOwner'], 'player');
+      expect(configuration.toString(), isNot(contains('private-')));
+      expect(configuration, isNot(contains('headsUpGuaranteed')));
+    },
+  );
+
+  test('Failed or malformed visual reads do not export stale configuration or raw values', () {
+    final stale = NotificationSettings.fromMap(
+      snapshot()..addAll({
+        'visualChannelEnabled': false,
+        'visualChannelImportance': 4,
+        'readErrors': ['visualChannel', 'private-error'],
+      }),
+    );
+    final configuration = stale.diagnosticSnapshot['configuration'] as Map;
+    expect(stale.canRunTest, isFalse);
+    expect(stale.visualChannelNeedsRepair, isFalse);
+    expect(configuration['visualChannelImportance'], isNull);
+    expect(configuration['visualChannelEnabled'], isNull);
+    expect(configuration['readErrors'], ['visualChannel']);
+    final malformed = NotificationSettings.fromMap(
+      snapshot()..addAll({
+        'visualChannelCreated': 'private-value',
+        'visualChannelImportance': 'private-value',
+        'visualChannelSoundEnabled': 'private-value',
+        'notificationAudioOwner': 'private-value',
+      }),
+    );
+    expect(malformed.visualChannelCreated, isNull);
+    expect(malformed.visualChannelImportance, isNull);
+    expect(malformed.visualChannelSoundEnabled, isNull);
+    expect(malformed.notificationAudioOwner, isNull);
+    expect(
+      malformed.diagnosticSnapshot.toString(),
+      isNot(contains('private-')),
+    );
+  });
+
   test('Low importance is enabled but cannot confirm an audible channel', () {
     final settings = NotificationSettings.fromMap(
       snapshot()..['channelImportance'] = 2,

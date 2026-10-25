@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import '../config/api_config.dart';
 
 class ApiFailure implements Exception {
@@ -111,7 +113,13 @@ class HttpSchoolApi implements SchoolApi {
       );
     } on ApiFailure {
       rethrow;
-    } on SocketException {
+    } on SocketException catch (failure) {
+      if (kDebugMode) {
+        // Keep transport diagnosis useful without logging URLs, tokens or raw errors.
+        debugPrint(
+          'AlarmSystem API socket failure: errno=${failure.osError?.errorCode ?? 'unknown'}',
+        );
+      }
       throw const ApiFailure(
         'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
       );

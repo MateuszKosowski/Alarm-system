@@ -174,6 +174,156 @@ void main() {
   });
 
   testWidgets(
+    'a queued manual refresh recovers after the automatic request fails',
+    (tester) async {
+      final api = FakeSchoolApi();
+      final controller = ConnectedSchoolController(
+        api,
+        FakeSessionStore(savedSession()),
+        now: tester.binding.clock.now,
+        retryJitter: () => 0,
+      );
+      await controller.restore();
+      var attempts = 0;
+      final delayed = Completer<Map<String, dynamic>>();
+      api.handler = (call) {
+        if (call.path == '/api/devices/me' && ++attempts == 1) {
+          return delayed.future;
+        }
+        return api.defaults(call);
+      };
+      final automatic = controller.refresh(manual: false);
+      final manual = controller.refresh();
+      delayed.completeError(const ApiFailure('offline'));
+      await Future.wait([automatic, manual]);
+      await tester.pump();
+      controller.dispose();
+
+      expect(attempts, 2);
+      expect(controller.online, isTrue);
+      expect(controller.error, isNull);
+      expect(controller.refreshing, isFalse);
+    },
+  );
+
+  testWidgets(
+    'a queued manual refresh makes only one immediate followup on persistent failure',
+    (tester) async {
+      final api = FakeSchoolApi();
+      final controller = ConnectedSchoolController(
+        api,
+        FakeSessionStore(savedSession()),
+        now: tester.binding.clock.now,
+        retryJitter: () => 0,
+      );
+      await controller.restore();
+      var attempts = 0;
+      final delayed = Completer<Map<String, dynamic>>();
+      api.handler = (call) {
+        if (call.path == '/api/devices/me') {
+          attempts++;
+          if (attempts == 1) return delayed.future;
+          throw const ApiFailure('still offline');
+        }
+        return api.defaults(call);
+      };
+      final automatic = controller.refresh(manual: false);
+      final manual = controller.refresh();
+      delayed.completeError(const ApiFailure('offline'));
+      await Future.wait([automatic, manual]);
+      await tester.pump();
+      controller.dispose();
+
+      expect(attempts, 2);
+      expect(controller.online, isFalse);
+      expect(controller.error, 'still offline');
+      expect(controller.refreshing, isFalse);
+    },
+  );
+
+  testWidgets(
+    'a slow queued manual refresh replaces the old automatic retry timer',
+    (tester) async {
+      final api = FakeSchoolApi();
+      final controller = ConnectedSchoolController(
+        api,
+        FakeSessionStore(savedSession()),
+        now: tester.binding.clock.now,
+        retryJitter: () => 0,
+      );
+      await controller.restore();
+      var attempts = 0;
+      final first = Completer<Map<String, dynamic>>();
+      final followup = Completer<Map<String, dynamic>>();
+      api.handler = (call) {
+        if (call.path == '/api/devices/me') {
+          attempts++;
+          if (attempts == 1) return first.future;
+          if (attempts == 2) return followup.future;
+          throw const ApiFailure('still offline');
+        }
+        return api.defaults(call);
+      };
+      final automatic = controller.refresh(manual: false);
+      final manual = controller.refresh();
+      first.completeError(const ApiFailure('offline'));
+      await tester.pump();
+      expect(attempts, 2);
+      await tester.pump(const Duration(seconds: 3));
+      followup.completeError(const ApiFailure('still offline'));
+      await Future.wait([automatic, manual]);
+      await tester.pump();
+      controller.dispose();
+
+      expect(attempts, 2);
+      expect(controller.online, isFalse);
+      expect(controller.refreshing, isFalse);
+    },
+  );
+
+  testWidgets(
+    'a queued manual refresh respects Retry-After before its real followup',
+    (tester) async {
+      final api = FakeSchoolApi();
+      final controller = ConnectedSchoolController(
+        api,
+        FakeSessionStore(savedSession()),
+        now: tester.binding.clock.now,
+        retryJitter: () => 0,
+      );
+      await controller.restore();
+      var attempts = 0;
+      final delayed = Completer<Map<String, dynamic>>();
+      api.handler = (call) {
+        if (call.path == '/api/devices/me' && ++attempts == 1) {
+          return delayed.future;
+        }
+        return api.defaults(call);
+      };
+      final automatic = controller.refresh(manual: false);
+      final manual = controller.refresh();
+      delayed.completeError(
+        const ApiFailure(
+          'limited',
+          status: 429,
+          retryAfter: Duration(seconds: 10),
+        ),
+      );
+      await Future.wait([automatic, manual]);
+      expect(attempts, 1);
+      await tester.pump(const Duration(seconds: 9));
+      expect(attempts, 1);
+      await tester.pump(const Duration(seconds: 1));
+      controller.dispose();
+
+      expect(attempts, 2);
+      expect(controller.online, isTrue);
+      expect(controller.error, isNull);
+      expect(controller.refreshing, isFalse);
+    },
+  );
+
+  testWidgets(
     'failed sync retries exponentially, stops at the bound and restarts on an event',
     (tester) async {
       final api = FakeSchoolApi();

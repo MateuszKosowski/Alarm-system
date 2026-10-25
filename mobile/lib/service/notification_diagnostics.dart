@@ -20,7 +20,7 @@ abstract final class NotificationDiagnostics {
     // Never include the raw platform snapshot, sound URIs, or fingerprints.
     final snapshot = settings.diagnosticSnapshot;
     final report = <String, Object?>{
-      'schemaVersion': 4,
+      'schemaVersion': 5,
       'capturedAt': _timestamp(capturedAt ?? DateTime.now()),
       'device': snapshot['device'],
       'configuration': snapshot['configuration'],

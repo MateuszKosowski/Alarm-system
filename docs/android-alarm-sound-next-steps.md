@@ -1,5 +1,8 @@
 # Dźwięk alarmu przy wyciszeniu — dalsze badanie i plan prób
 
+Historyczny plan badań. Własne odtwarzanie jest już wdrożone; aktualny zakres
+i wyniki builda 6 zawierają [testy na telefonach](android-build6-device-tests.md).
+
 Stan: 23 października 2026. Punkt odniesienia: commit `f3f75fe`,
 `codex/android-alarm-sound`. Ta notatka nie wdraża nowego odtwarzania.
 

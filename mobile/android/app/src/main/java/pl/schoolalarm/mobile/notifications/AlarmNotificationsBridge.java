@@ -64,6 +64,10 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
                     openChannelSettings();
                     result.success(null);
                     break;
+                case "openVisualChannelSettings":
+                    openVisualChannelSettings();
+                    result.success(null);
+                    break;
                 case "openAppNotificationSettings":
                     openAppNotificationSettings();
                     result.success(null);
@@ -168,9 +172,23 @@ public final class AlarmNotificationsBridge implements MethodChannel.MethodCallH
         }
     }
 
+    private void openVisualChannelSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && service.visualChannelExists()) {
+            openSettings(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmNotificationService.VISUAL_CHANNEL_ID),
+                    appNotificationSettingsIntent(), appDetailsIntent(), new Intent(Settings.ACTION_SETTINGS));
+        } else {
+            openAppNotificationSettings();
+        }
+    }
+
     private void openDndExceptionSettings() {
         // Ask Android for its own exception editor; OEMs can place it in different menus.
         openSettings(new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS),
+                new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmNotificationService.VISUAL_CHANNEL_ID),
                 new Intent(Settings.ACTION_SOUND_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
     }
 

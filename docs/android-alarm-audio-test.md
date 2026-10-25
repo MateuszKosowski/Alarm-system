@@ -1,5 +1,8 @@
 # Porównawcza próba dźwięku — APK build 2
 
+Instrukcja historyczna. Aktualny build 6 opisują
+[testy na telefonach](android-build6-device-tests.md).
+
 23 października 2026, wersja 0.1.0 / build 2, gałąź
 `codex/android-alarm-sound`.
 
@@ -64,7 +67,7 @@ rozciągać na Samsung/Xiaomi ani na własne odtwarzanie po Pushy w tle.
 ## Zakres wersji testowej (build 2)
 
 Ta instrukcja dotyczy historycznego eksperymentu. W buildzie 4 usunięto osobną
-próbę „Sprawdź sam dźwięk”: [bieżąca instrukcja](android-unified-alarm-audio.md).
+próbę „Sprawdź sam dźwięk”: [opis ujednolicenia](android-unified-alarm-audio.md).
 
 Kolejny build 3 podłącza własny odtwarzacz do Pushy. Jego zakres i instrukcję
 opisuje [test dźwięku zdalnego](android-remote-alarm-audio.md).

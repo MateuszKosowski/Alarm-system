@@ -720,9 +720,23 @@ class ConnectedSchoolController extends ChangeNotifier {
             _finishRecoveryIfResolved();
           } catch (failure) {
             error = _message(failure);
-            _refreshWanted = false;
             _scheduleRecovery(failure, refresh: true);
-            break;
+            if (retryAt != null && _now().isBefore(retryAt!)) {
+              // A queued click must still respect the server's Retry-After.
+              // The recovery timer will perform that followup after the deadline.
+              _refreshWanted = false;
+              break;
+            }
+            // This failure belongs to the request which just finished. Preserve
+            // a refresh requested while it was in flight, but never retry here
+            // unless another event or user action actually queued one.
+            if (!_refreshWanted) break;
+            // The queued followup replaces this failed request's scheduled
+            // retry. Otherwise that timer could queue yet another request while
+            // a slow followup is still in flight.
+            _recoveryTimer?.cancel();
+            _recoveryTimer = null;
+            _recoveryDue = null;
           }
         }
       } finally {

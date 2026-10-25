@@ -37,6 +37,20 @@ public final class RemoteAlarmAudioRoutingTest {
     }
 
     @Test
+    public void userSelectedVisualSoundUsesItsChannelWithoutRollingBackANonexistentPlayer() {
+        FakePlayer player = new FakePlayer("channel_owned");
+        try {
+            RemoteAlarmAudioRouting.post("remote_test_a", false, player, visual -> {
+                assertTrue(visual);
+                throw new IllegalStateException("notification rejected");
+            });
+            fail("Expected notification failure");
+        } catch (IllegalStateException expected) {
+            assertEquals(List.of("start:remote_test_a"), player.operations);
+        }
+    }
+
+    @Test
     public void unexpectedStartFailureStillPostsTheLegacyNotification() {
         FakePlayer player = new FakePlayer("accepted");
         player.failStart = true;

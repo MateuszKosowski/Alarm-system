@@ -31,6 +31,7 @@ import pl.schoolalarm.mobile.R;
 /** Preserves the user's channel while all alarm cues use the same finite sound engine. */
 public final class AlarmNotificationService {
     public static final String CHANNEL_ID = "school_alarms_v2";
+    public static final String VISUAL_CHANNEL_ID = "school_alarm_visual_v1";
     public static final String ACTION_OPEN_TEST = "pl.schoolalarm.mobile.OPEN_ALARM_TEST";
     static final String ACTION_DISMISS_TEST = "pl.schoolalarm.mobile.DISMISS_ALARM_TEST";
     static final String EXTRA_LOCAL_TEST_KEY = "localTestKey";
@@ -91,10 +92,30 @@ public final class AlarmNotificationService {
                     // OEMs can apply app-wide sound/vibration switches to these returned values.
                     // Keep the effective public API state; persisted channel defaults may differ.
                     AudioAttributes attributes = alarmChannel.getAudioAttributes();
-                    status.put("channelCreated", true);
-                    status.put("channelImportance", alarmChannel.getImportance());
-                    status.put("channelEnabled", alarmChannel.getImportance() != NotificationManager.IMPORTANCE_NONE);
-                    status.put("channelBypassesDnd", alarmChannel.canBypassDnd());
+                    NotificationChannel visualChannel = visualChannel(alarmChannel);
+                    status.put("soundChannelImportance", alarmChannel.getImportance());
+                    status.put("legacyChannelBypassesDnd", alarmChannel.canBypassDnd());
+                    status.put("channelCreated", visualChannel != null);
+                    status.put("channelImportance", visualChannel == null ? null
+                            : AlarmChannelPolicy.effectiveImportance(alarmChannel.getImportance(),
+                                    visualChannel.getImportance()));
+                    status.put("channelEnabled", alarmChannel.getImportance() != NotificationManager.IMPORTANCE_NONE
+                            && visualChannel != null
+                            && visualChannel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+                    if (visualChannel == null) {
+                        addReadError(readErrors, "channel");
+                    } else {
+                        status.put("visualChannelCreated", true);
+                        status.put("visualChannelEnabled", visualChannel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+                        status.put("visualChannelImportance", visualChannel.getImportance());
+                        status.put("visualChannelSoundEnabled", visualChannel.getSound() != null);
+                        status.put("visualChannelVibrationEnabled", visualChannel.shouldVibrate());
+                        status.put("visualChannelBypassesDnd", visualChannel.canBypassDnd());
+                        status.put("channelBypassesDnd", visualChannel.canBypassDnd());
+                        status.put("notificationAudioOwner", AlarmChannelPolicy.audioOwner(
+                                alarmChannel.getSound() != null, alarmChannel.shouldVibrate(),
+                                visualChannel.getSound() != null, visualChannel.shouldVibrate()));
+                    }
                     status.put("soundEnabled", alarmChannel.getSound() != null);
                     status.put("soundUsage", attributes == null ? null : attributes.getUsage());
                     status.put("soundContentType", attributes == null ? null : attributes.getContentType());
@@ -105,7 +126,8 @@ public final class AlarmNotificationService {
                 }
                 // Fingerprinting is optional and must not invalidate a readable, enabled channel.
                 status.put("channelConfigurationFingerprint", read(readErrors, "channelFingerprint",
-                        () -> configurationFingerprint(alarmChannel)));
+                        () -> combinedConfigurationFingerprint(alarmChannel,
+                                manager.getNotificationChannel(VISUAL_CHANNEL_ID))));
             } else {
                 addReadError(readErrors, "channel");
             }
@@ -213,6 +235,12 @@ public final class AlarmNotificationService {
                 alarmChannel.canBypassDnd()));
     }
 
+    private String combinedConfigurationFingerprint(NotificationChannel sound,
+                                                     NotificationChannel visual) {
+        return Integer.toHexString(Objects.hash(configurationFingerprint(sound),
+                visual == null ? null : configurationFingerprint(visual)));
+    }
+
     public boolean notificationsEnabled() {
         return manager != null && manager.areNotificationsEnabled()
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
@@ -227,6 +255,45 @@ public final class AlarmNotificationService {
         } catch (RuntimeException unavailable) {
             return false;
         }
+    }
+
+    public boolean visualChannelExists() {
+        try {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null
+                    && manager.getNotificationChannel(VISUAL_CHANNEL_ID) != null;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private NotificationChannel visualChannel(NotificationChannel soundChannel) {
+        NotificationChannel existing = manager.getNotificationChannel(VISUAL_CHANNEL_ID);
+        if (existing != null) return existing;
+        NotificationChannel visual = new NotificationChannel(VISUAL_CHANNEL_ID,
+                "Alarmy szkolne — na ekranie",
+                AlarmChannelPolicy.initialVisualImportance(soundChannel.getImportance()));
+        visual.setDescription("Wyświetlanie alarmów szkolnych i prób na ekranie telefonu.");
+        visual.setSound(null, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        visual.enableVibration(false);
+        visual.setLockscreenVisibility(soundChannel.getLockscreenVisibility());
+        visual.setShowBadge(soundChannel.canShowBadge());
+        try {
+            if (soundChannel.canBypassDnd() && manager.isNotificationPolicyAccessGranted()) {
+                visual.setBypassDnd(true);
+            }
+        } catch (RuntimeException unavailable) {
+            // Optional DND inheritance must not make an otherwise readable channel unavailable.
+        }
+        try {
+            manager.createNotificationChannel(visual);
+        } catch (SecurityException accessChanged) {
+            // Policy access may be revoked between the read and channel creation.
+            visual.setBypassDnd(false);
+            manager.createNotificationChannel(visual);
+        }
+        return manager.getNotificationChannel(VISUAL_CHANNEL_ID);
     }
 
     private NotificationChannel createChannel() {
@@ -282,9 +349,10 @@ public final class AlarmNotificationService {
                 .setWhen(System.currentTimeMillis())
                 .setShowWhen(true);
         try {
-            postNotification(playbackKey, false, true, AlarmPlaybackSession.TIMEOUT_MS, builder,
+            String playbackResult = postNotification(playbackKey, false, true,
+                    AlarmPlaybackSession.TIMEOUT_MS, status, builder,
                     notification -> manager.notify(TEST_TAG, TEST_NOTIFICATION_ID, notification));
-            if (AlarmSettingsState.vibrationAllowed(status)) playHaptics(playbackKey, false);
+            if (manualHapticsAllowed(status, playbackResult)) playHaptics(playbackKey, false);
         } catch (RuntimeException exception) {
             cancelTest(playbackKey);
             throw exception;
@@ -310,6 +378,7 @@ public final class AlarmNotificationService {
             return "channel_disabled";
         }
         Map<String, Object> status = getStatus();
+        if (!AlarmSettingsState.canRunTest(status)) return "channel_disabled";
         boolean audible = AlarmSettingsState.audioReady(status);
         String playbackKey = "remote_test_" + eventId;
         String text = "Alarm testowy — " + message;
@@ -332,10 +401,10 @@ public final class AlarmNotificationService {
         long remaining = RemoteAlarmAudioRouting.remainingMillis(remainingMillis,
                 SystemClock.elapsedRealtime() - enteredAt);
         if (remaining <= 0) return "expired";
-        postNotification(playbackKey, false, false, remaining, builder,
+        String playbackResult = postNotification(playbackKey, false, false, remaining, status, builder,
                 notification -> manager.notify(PUSH_TEST_TAG, PUSH_TEST_NOTIFICATION_ID, notification));
         // Respect the channel's vibration setting. The effect is finite even during deep sleep.
-        if (AlarmSettingsState.vibrationAllowed(status)) {
+        if (manualHapticsAllowed(status, playbackResult)) {
             try {
                 playHaptics(playbackKey, true);
             } catch (RuntimeException ignored) {
@@ -364,6 +433,7 @@ public final class AlarmNotificationService {
             return "channel_disabled";
         }
         Map<String, Object> settings = getStatus();
+        if (!AlarmSettingsState.canRunTest(settings)) return "channel_disabled";
         boolean audible = AlarmSettingsState.audioReady(settings);
         PendingIntent open = PendingIntent.getActivity(context, alarmId.hashCode(),
                 new Intent(context, MainActivity.class)
@@ -389,9 +459,9 @@ public final class AlarmNotificationService {
             return "expired";
         }
         String playbackResult = postNotification(playbackKey, cancelled, false,
-                cancelled ? AlarmPlaybackSession.TIMEOUT_MS : remaining, builder,
+                cancelled ? AlarmPlaybackSession.TIMEOUT_MS : remaining, settings, builder,
                 notification -> manager.notify("school_alarm_" + alarmId, 0, notification));
-        if (!"another_alarm_active".equals(playbackResult) && AlarmSettingsState.vibrationAllowed(settings)) {
+        if (manualHapticsAllowed(settings, playbackResult)) {
             try { playHaptics(cancelled ? RemoteAlarmAudioRouting.cancellationKey(playbackKey)
                     : playbackKey, true); }
             catch (RuntimeException failure) { audible = false; }
@@ -410,11 +480,19 @@ public final class AlarmNotificationService {
     }
 
     private String postNotification(String key, boolean cancelled, boolean local, long remainingMillis,
+                                        Map<String, Object> settings,
                                         Notification.Builder builder,
                                         NotificationPoster poster) {
         return RemoteAlarmAudioRouting.post(key, cancelled, new RemoteAlarmAudioRouting.Player() {
             @Override
             public String start(String eventKey) {
+                String owner = (String) settings.get("notificationAudioOwner");
+                if ("blocked".equals(owner)) return "visual_sound_blocked";
+                if ("channel".equals(owner)) {
+                    return AlarmChannelPolicy.channelOwnedResult(suppressVisualPeek(settings),
+                            Boolean.TRUE.equals(settings.get("vibrationEnabled")),
+                            Boolean.TRUE.equals(settings.get("visualChannelVibrationEnabled")));
+                }
                 return local ? AlarmPlaybackService.startLocal(context, eventKey)
                         : AlarmPlaybackService.start(context, eventKey, remainingMillis);
             }
@@ -428,16 +506,39 @@ public final class AlarmNotificationService {
             public void abort(String eventKey) {
                 AlarmPlaybackService.abort(context, eventKey);
             }
-        }, silenceChannelAlert -> {
-            if (silenceChannelAlert) {
-                // API 26+ group alert routing suppresses this child's channel sound and vibration.
-                // Keep the original channel and its user preferences; do not create a silent clone.
-                // Each event is its own group and has no alerting summary notification.
+        }, useVisualChannel -> {
+            NotificationChannel sound = manager.getNotificationChannel(CHANNEL_ID);
+            NotificationChannel visual = manager.getNotificationChannel(VISUAL_CHANNEL_ID);
+            if (!notificationsEnabled() || sound == null || visual == null
+                    || sound.getImportance() == NotificationManager.IMPORTANCE_NONE
+                    || visual.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                // Never route around a channel the user disabled during a queued player start.
+                throw new NotReadyException(getStatus());
+            }
+            builder.setChannelId(useVisualChannel ? VISUAL_CHANNEL_ID : CHANNEL_ID);
+            if (useVisualChannel && suppressVisualPeek(settings)) {
+                // Preserve a later user downgrade of the old channel instead of raising its alerts.
+                // The normal HIGH visual route is ungrouped and can show a heads-up banner.
                 builder.setGroup("owned_alarm_audio_" + key)
                         .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
             }
             poster.post(builder.build());
         });
+    }
+
+    private static boolean suppressVisualPeek(Map<String, Object> settings) {
+        Object soundImportance = settings.get("soundChannelImportance");
+        Object visualImportance = settings.get("visualChannelImportance");
+        return soundImportance instanceof Number && visualImportance instanceof Number
+                && AlarmChannelPolicy.suppressVisualPeek(((Number) soundImportance).intValue(),
+                        ((Number) visualImportance).intValue());
+    }
+
+    private static boolean manualHapticsAllowed(Map<String, Object> settings, String result) {
+        return AlarmSettingsState.vibrationAllowed(settings)
+                && AlarmChannelPolicy.manualHaptics(result,
+                        Boolean.TRUE.equals(settings.get("visualChannelVibrationEnabled"))
+                                && !suppressVisualPeek(settings));
     }
 
     private void playHaptics(String key, boolean remote) {
@@ -540,6 +641,15 @@ public final class AlarmNotificationService {
         status.put("channelEnabled", false);
         status.put("channelImportance", null);
         status.put("channelBypassesDnd", false);
+        status.put("soundChannelImportance", null);
+        status.put("legacyChannelBypassesDnd", null);
+        status.put("visualChannelCreated", null);
+        status.put("visualChannelEnabled", null);
+        status.put("visualChannelImportance", null);
+        status.put("visualChannelSoundEnabled", null);
+        status.put("visualChannelVibrationEnabled", null);
+        status.put("visualChannelBypassesDnd", null);
+        status.put("notificationAudioOwner", null);
         status.put("soundEnabled", false);
         status.put("vibrationEnabled", false);
         status.put("hasVibrator", false);

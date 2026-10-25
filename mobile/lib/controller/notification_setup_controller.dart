@@ -121,6 +121,11 @@ class NotificationSetupController extends ChangeNotifier {
       _changeSettings(_service.openAppNotificationSettings);
   Future<void> openChannelSettings() =>
       _changeSettings(_service.openChannelSettings);
+  Future<void> openVisualChannelSettings() =>
+      _changeSettings(_service.openVisualChannelSettings);
+  Future<void> openTestSettings() => settings?.visualChannelNeedsRepair == true
+      ? openVisualChannelSettings()
+      : openChannelSettings();
   Future<void> openSoundSettings() =>
       _changeSettings(_service.openSoundSettings);
 

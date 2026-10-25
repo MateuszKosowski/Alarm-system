@@ -185,6 +185,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
       );
       final volume = settings?.alarmVolumePercent;
       final signalRepair = _signalRepair(settings);
+      final visualBlocked = settings?.visualChannelNeedsRepair == true;
 
       return OnboardingLayout(
         onBack: widget.onBack ?? () => Navigator.of(context).maybePop(),
@@ -230,9 +231,13 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                   value: notifications == null
                       ? 'Do sprawdzenia'
                       : notifications
-                      ? 'Włączone'
+                      ? visualBlocked
+                            ? 'Wyłączone dla alarmów'
+                            : 'Włączone'
                       : 'Wyłączone',
-                  enabled: notifications,
+                  enabled: notifications == true && visualBlocked
+                      ? false
+                      : notifications,
                 ),
                 if (notifications != true) ...[
                   const SizedBox(height: 12),
@@ -240,6 +245,16 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                     key: const Key('notification-permission-button'),
                     label: 'Włącz powiadomienia',
                     onPressed: available ? _requestPermission : null,
+                  ),
+                ],
+                if (notifications == true) ...[
+                  const SizedBox(height: 10),
+                  TextButton(
+                    key: const Key('notification-visual-settings-button'),
+                    onPressed: available
+                        ? _controller.openVisualChannelSettings
+                        : null,
+                    child: const Text('Ustaw wyświetlanie alarmu'),
                   ),
                 ],
               ],
@@ -371,7 +386,7 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
                     TextButton(
                       key: const Key('notification-test-settings-button'),
                       onPressed: available
-                          ? _controller.openChannelSettings
+                          ? _controller.openTestSettings
                           : null,
                       child: const Text('Otwórz ustawienia powiadomień'),
                     ),
@@ -593,9 +608,15 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
           key: const Key('notification-channel-settings-button'),
           onPressed: available ? _controller.openChannelSettings : null,
           child: const Text(
-            'Ustawienia powiadomień alarmowych',
+            'Dźwięk i wibracje alarmu',
             textAlign: TextAlign.center,
           ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          key: const Key('notification-visual-channel-settings-button'),
+          onPressed: available ? _controller.openVisualChannelSettings : null,
+          child: const Text('Wyświetlanie powiadomień'),
         ),
         const SizedBox(height: 12),
         const Text(

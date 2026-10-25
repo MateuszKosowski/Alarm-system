@@ -119,7 +119,7 @@ void main() {
     );
     final report = jsonDecode(text) as Map<String, dynamic>;
 
-    expect(report['schemaVersion'], 4);
+    expect(report['schemaVersion'], 5);
     expect(report['capturedAt'], '2026-10-22T10:00:00.000Z');
     expect(report['localTest'], {'lastRequestedAt': null, 'status': 'not_run'});
     expect(report, isNot(contains('audioTest')));
@@ -127,7 +127,7 @@ void main() {
       'status': 'unknown',
       'statusAvailable': false,
     });
-    expect(text, contains('\n  "schemaVersion": 4,'));
+    expect(text, contains('\n  "schemaVersion": 5,'));
     expect(text, const JsonEncoder.withIndent('  ').convert(report));
   });
 

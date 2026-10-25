@@ -9,6 +9,7 @@ abstract interface class NotificationService {
   Future<void> openPolicySettings();
   Future<void> openDndExceptionSettings();
   Future<void> openChannelSettings();
+  Future<void> openVisualChannelSettings();
   Future<void> openAppNotificationSettings();
   Future<void> openSoundSettings();
   Future<NotificationSettings> showTest();
@@ -22,7 +23,7 @@ class NotificationFailure implements Exception {
   final NotificationSettings? settings;
 }
 
-/// Uses Android's notification service rather than a separate in-app player.
+/// Connects setup and alarm tests to the native Android implementation.
 class AndroidNotificationService implements NotificationService {
   const AndroidNotificationService();
 
@@ -87,6 +88,10 @@ class AndroidNotificationService implements NotificationService {
   @override
   Future<void> openChannelSettings() async =>
       _invoke<void>('openChannelSettings');
+
+  @override
+  Future<void> openVisualChannelSettings() async =>
+      _invoke<void>('openVisualChannelSettings');
 
   @override
   Future<void> openAppNotificationSettings() async =>
