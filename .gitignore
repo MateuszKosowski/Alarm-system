@@ -15,5 +15,16 @@
 *.pem
 *.key
 key.properties
+demo-key.properties
 *service-account*.json
 *.log
+
+# Local deployment, build output and raw presentation material.
+/mobile/config/*.local.json
+/dist/
+*.apk
+*.aab
+/.presentation-build/
+/prezentacja/
+/docs/do prezentacji/
+/docs/materialy-zrodlowe/

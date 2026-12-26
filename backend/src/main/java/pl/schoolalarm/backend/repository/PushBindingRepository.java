@@ -15,7 +15,7 @@ import pl.schoolalarm.backend.config.PushBindingProperties;
 import pl.schoolalarm.backend.config.PushOutboxProperties;
 
 @Repository
-public class PushBindingRepository {
+public class PushBindingRepository implements PushQueueSchedule {
     private final JdbcTemplate jdbc;
     private final PushBindingProperties properties;
 
@@ -176,6 +176,7 @@ public class PushBindingRepository {
                 job.id(), job.lockToken());
     }
 
+    @Override
     public Optional<Duration> nextWakeDelay() {
         return jdbc.query("""
                 SELECT greatest(0,extract(epoch FROM min(deadline)-clock_timestamp())) AS seconds FROM (

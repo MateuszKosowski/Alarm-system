@@ -25,7 +25,7 @@ import pl.schoolalarm.backend.repository.MobileStatePushRepository;
 import pl.schoolalarm.backend.security.PushBindingSecrets;
 
 @Service
-public class PushOutboxWorker implements AutoCloseable {
+public class PushOutboxWorker implements PushBatchWorker, AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(PushOutboxWorker.class);
     private final PushOutboxRepository outbox;
     private final PushyClient client;
@@ -74,6 +74,7 @@ public class PushOutboxWorker implements AutoCloseable {
         return processBatch(() -> { });
     }
 
+    @Override
     public int processBatch(Runnable progress) {
         if (!properties.isEnabled() || !client.isConfigured() || !running.compareAndSet(false, true)) return 0;
         int processed = 0;

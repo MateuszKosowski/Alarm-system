@@ -18,7 +18,7 @@ import pl.schoolalarm.backend.model.PushTestRecord;
 import pl.schoolalarm.backend.config.PushOutboxProperties;
 
 @Repository
-public class PushOutboxRepository {
+public class PushOutboxRepository implements PushQueueSchedule {
     private static final String TEST_MESSAGE = "Alarm testowy — to tylko próba.";
     private static final String TEST_COLUMNS = "o.id, o.status, o.created_at, o.expires_at, o.attempt_count, o.last_error ";
     private final JdbcTemplate jdbc;
@@ -72,6 +72,7 @@ public class PushOutboxRepository {
                 """, endpointId);
     }
 
+    @Override
     public Optional<Duration> nextWakeDelay() {
         return jdbc.query("""
                 WITH next_wake AS (

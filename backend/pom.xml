@@ -11,21 +11,9 @@
 	<groupId>pl.schoolalarm</groupId>
 	<artifactId>backend</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
-	<url/>
-	<licenses>
-		<license/>
-	</licenses>
-	<developers>
-		<developer/>
-	</developers>
-	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
-	</scm>
+	<name>AlarmSystem Backend</name>
+	<description>School test alarm API, administration panel and push delivery workers.</description>
+	<url>https://github.com/MateuszKosowski/Alarm-system</url>
 	<properties>
 		<java.version>25</java.version>
 	</properties>
