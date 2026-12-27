@@ -44,17 +44,14 @@ class PendingVerificationScreen extends StatelessWidget {
         const StepLabel(text: 'Kod odczytany'),
         const SizedBox(height: 12),
         Text(
-          'Zaproszenie wymaga\nweryfikacji',
+          'To nie jest kod demo',
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 16),
         const Text(
-          'Ten kod ma oczekiwany format. Szkołę, rolę i ważność zaproszenia trzeba jeszcze potwierdzić w systemie szkoły.',
+          'Kod ma poprawny format, ale nie należy do szkoły demonstracyjnej. '
+          'Wybierz rolę bez kodu lub zeskanuj przykładowe zaproszenie.',
           style: TextStyle(color: AppColors.muted, fontSize: 16, height: 1.55),
-        ),
-        const SizedBox(height: 24),
-        const InfoMessage(
-          message: 'W trybie testowym nie ma połączenia ze szkołą. Urządzenie nie zostało do niej przypisane i nie odbiera alarmów.',
         ),
         if (error != null) ...[
           const SizedBox(height: 16),
@@ -62,25 +59,22 @@ class PendingVerificationScreen extends StatelessWidget {
         ],
         const SizedBox(height: 28),
         ActionButton(
-          label: 'Zeskanuj inny kod',
-          icon: Icons.qr_code_scanner_rounded,
-          onPressed: onScanAgain,
+          key: const Key('demo-invitations-button'),
+          label: 'Wybierz rolę',
+          icon: Icons.people_outline_rounded,
+          onPressed: onDemo,
           busy: busy,
         ),
         const SizedBox(height: 12),
         OutlinedButton(
-          key: const Key('start-over-button'),
-          onPressed: busy ? null : onStartOver,
-          child: const Text('Wróć na początek', textAlign: TextAlign.center),
+          onPressed: busy ? null : onScanAgain,
+          child: const Text('Zeskanuj inny kod', textAlign: TextAlign.center),
         ),
         const SizedBox(height: 10),
         TextButton(
-          key: const Key('demo-invitations-button'),
-          onPressed: busy ? null : onDemo,
-          child: const Text(
-            'Wypróbuj przykładowe zaproszenie',
-            textAlign: TextAlign.center,
-          ),
+          key: const Key('start-over-button'),
+          onPressed: busy ? null : onStartOver,
+          child: const Text('Wróć na początek', textAlign: TextAlign.center),
         ),
       ],
     ),

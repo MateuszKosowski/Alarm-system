@@ -10,8 +10,8 @@ class SchoolAlarmCard extends StatelessWidget {
     required this.state,
     required this.title,
     required this.offline,
-    required this.refreshing,
-    required this.onRefresh,
+    this.refreshing,
+    this.onRefresh,
     this.message,
     this.reportedBy,
     this.actions = const [],
@@ -22,7 +22,9 @@ class SchoolAlarmCard extends StatelessWidget {
   final String? message;
   final String? reportedBy;
   final bool offline;
-  final bool refreshing;
+
+  /// Null for a local simulation, which never needs server refresh.
+  final bool? refreshing;
   final VoidCallback? onRefresh;
   final List<Widget> actions;
 
@@ -129,15 +131,18 @@ class SchoolAlarmCard extends StatelessWidget {
                     ...actions,
                   ],
                   const SizedBox(height: 12),
-                  TextButton.icon(
-                    key: const Key('refresh-school-button'),
-                    onPressed: onRefresh,
-                    icon: const Icon(Icons.refresh_rounded, size: 21),
-                    label: Text(refreshing ? 'Odświeżanie…' : 'Odśwież status'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.muted,
+                  if (refreshing != null)
+                    TextButton.icon(
+                      key: const Key('refresh-school-button'),
+                      onPressed: onRefresh,
+                      icon: const Icon(Icons.refresh_rounded, size: 21),
+                      label: Text(
+                        refreshing == true ? 'Odświeżanie…' : 'Odśwież status',
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.muted,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

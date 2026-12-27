@@ -221,9 +221,11 @@ class _NotificationSetupScreenState extends State<NotificationSetupScreen>
               title: '1. Pokaż alarm na ekranie',
               icon: Icons.notifications_active_outlined,
               children: [
-                const Text(
-                  'Włącz powiadomienia, aby zobaczyć alarm ze szkoły.',
-                  style: TextStyle(color: AppColors.muted),
+                Text(
+                  AppModeScope.isDemo(context)
+                      ? 'Włącz powiadomienia, aby wypróbować sygnał na tym telefonie.'
+                      : 'Włącz powiadomienia, aby zobaczyć alarm ze szkoły.',
+                  style: const TextStyle(color: AppColors.muted),
                 ),
                 const SizedBox(height: 10),
                 SetupStatusLine(

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'onboarding_layout.dart';
+
 /// Returns true only after the waiting period and an explicit confirmation.
 Future<bool> showLeaveSchoolDialog(BuildContext context) async =>
     await showDialog<bool>(
@@ -57,9 +59,11 @@ class _LeaveSchoolDialogState extends State<LeaveSchoolDialog> {
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
     title: const Text('Opuścić szkołę?'),
-    content: const Text(
-      'Usuniesz tę szkołę z aplikacji. Aby dołączyć ponownie, '
-      'potrzebny będzie kod QR lub kod dołączenia.',
+    content: Text(
+      AppModeScope.isDemo(context)
+          ? 'Usuniesz zapisane dane demonstracyjne i wrócisz do wyboru roli.'
+          : 'Usuniesz tę szkołę z aplikacji. Aby dołączyć ponownie, '
+                'potrzebny będzie kod QR lub kod dołączenia.',
     ),
     actions: [
       TextButton(

@@ -402,7 +402,9 @@ class ConnectedSchoolController extends ChangeNotifier {
           authenticated &&
           !_disposed &&
           _session['apiToken'] == usedToken) {
-        await _revoke(accessLost: true);
+        // Explicit departure already owns the native disconnect. Only an
+        // unexpected revocation should trigger the access-loss UI as well.
+        await _revoke(accessLost: !pendingLeave);
       }
       rethrow;
     }
@@ -1434,7 +1436,9 @@ class ConnectedSchoolController extends ChangeNotifier {
     try {
       await _request('DELETE', '/api/devices/me');
     } on ApiFailure catch (failure) {
-      if (!failure.unauthorized) rethrow;
+      // A repeated DELETE may return 401. _request already revoked this session.
+      if (failure.unauthorized) return;
+      rethrow;
     }
     if (_disposed) return;
     await _revoke();

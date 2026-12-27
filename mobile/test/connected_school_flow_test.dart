@@ -19,6 +19,7 @@ void main() {
     final push = _Push();
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: false,
         api: api,
         sessionStore: FakeSessionStore(savedSession()),
         notificationService: _Notifications(),
@@ -45,6 +46,7 @@ void main() {
     final push = _Push();
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: false,
         api: api,
         sessionStore: FakeSessionStore(savedSession()),
         notificationService: _Notifications(),
@@ -92,6 +94,7 @@ void main() {
       final push = _Push();
       await tester.pumpWidget(
         AlarmSystemApp(
+          demoMode: false,
           api: api,
           sessionStore: FakeSessionStore(savedSession()),
           notificationService: _Notifications(),
@@ -139,6 +142,7 @@ void main() {
       };
       await tester.pumpWidget(
         AlarmSystemApp(
+          demoMode: false,
           api: api,
           sessionStore: FakeSessionStore(savedSession()),
           notificationService: _Notifications(),
@@ -190,6 +194,7 @@ void main() {
       };
       await tester.pumpWidget(
         AlarmSystemApp(
+          demoMode: false,
           api: api,
           sessionStore: store,
           notificationService: _Notifications(),
@@ -240,6 +245,7 @@ void main() {
     final api = FakeSchoolApi();
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: false,
         api: api,
         sessionStore: FakeSessionStore(),
         notificationService: _Notifications(),
@@ -250,7 +256,7 @@ void main() {
     expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
     expect(find.byKey(const Key('demo-invitations-button')), findsNothing);
     expect(
-      find.text('Tryb testowy · brak połączenia z serwerem'),
+      find.text('Demo offline · tylko na tym telefonie'),
       findsNothing,
     );
     expect(api.calls, isEmpty);
@@ -262,6 +268,7 @@ void main() {
       final api = FakeSchoolApi()..alarms = [alarmData()];
       await tester.pumpWidget(
         AlarmSystemApp(
+          demoMode: false,
           api: api,
           sessionStore: FakeSessionStore(savedSession()),
           notificationService: _Notifications(),
@@ -298,6 +305,7 @@ void main() {
     };
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: false,
         api: api,
         sessionStore: FakeSessionStore(savedSession(teacher: true)),
         notificationService: _Notifications(),
@@ -336,6 +344,7 @@ void main() {
     final push = _Push();
     await tester.pumpWidget(
       AlarmSystemApp(
+        demoMode: false,
         api: api,
         sessionStore: store,
         notificationService: _Notifications(),
@@ -372,6 +381,7 @@ void main() {
       final push = _Push();
       await tester.pumpWidget(
         AlarmSystemApp(
+          demoMode: false,
           api: api,
           sessionStore: store,
           notificationService: _Notifications(),

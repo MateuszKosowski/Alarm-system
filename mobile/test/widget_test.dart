@@ -6,12 +6,15 @@ import 'package:mobile/repository/demo_invitation_repository.dart';
 import 'package:mobile/repository/membership_repository.dart';
 import 'package:mobile/screens/qr_scanner_screen.dart';
 
+import 'support/connected_fakes.dart';
+
 void main() {
   testWidgets(
     'A fresh installation starts with joining rather than membership',
     (tester) async {
       await _pumpApp(tester);
 
+      expect(find.widgetWithText(FilledButton, 'Wybierz rolę'), findsOneWidget);
       expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
       expect(find.byKey(const Key('manual-code-button')), findsOneWidget);
       expect(find.byKey(const Key('join-school-button')), findsNothing);
@@ -20,6 +23,22 @@ void main() {
         find.text('Powiadomienia nie są jeszcze skonfigurowane'),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'The role selector is visible without scrolling on small phones',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _pumpApp(tester);
+      await tester.tap(find.text('Wybierz rolę'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nauczyciel'), findsOneWidget);
+      expect(find.text('Uczeń'), findsOneWidget);
     },
   );
 
@@ -39,27 +58,27 @@ void main() {
     expect(find.text('Szkoła demonstracyjna'), findsNothing);
   });
 
-  testWidgets(
-    'An external code waits for verification without inventing a role',
-    (tester) async {
-      await _pumpApp(tester);
-      await _tap(tester, 'manual-code-button');
-      await tester.enterText(
-        find.byKey(const Key('join-code-field')),
-        List.filled(43, 'x').join(),
-      );
-      await _tap(tester, 'verify-code-button');
+  testWidgets('Demo rejects an external code without inventing a role', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await _tap(tester, 'manual-code-button');
+    await tester.enterText(
+      find.byKey(const Key('join-code-field')),
+      List.filled(43, 'x').join(),
+    );
+    await _tap(tester, 'verify-code-button');
 
-      expect(find.byKey(const Key('start-over-button')), findsOneWidget);
-      expect(find.text('Szkoła demonstracyjna'), findsNothing);
-      expect(find.byKey(const Key('join-school-button')), findsNothing);
-      expect(find.byKey(const Key('first-name-field')), findsNothing);
-      expect(find.byKey(const Key('last-name-field')), findsNothing);
+    expect(find.text('To nie jest kod demo'), findsOneWidget);
+    expect(find.byKey(const Key('start-over-button')), findsOneWidget);
+    expect(find.text('Szkoła demonstracyjna'), findsNothing);
+    expect(find.byKey(const Key('join-school-button')), findsNothing);
+    expect(find.byKey(const Key('first-name-field')), findsNothing);
+    expect(find.byKey(const Key('last-name-field')), findsNothing);
 
-      await _tap(tester, 'start-over-button');
-      expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
-    },
-  );
+    await _tap(tester, 'start-over-button');
+    expect(find.byKey(const Key('scan-qr-button')), findsOneWidget);
+  });
 
   testWidgets('A student can try joining without providing personal details', (
     tester,
@@ -78,6 +97,45 @@ void main() {
 
     await _tap(tester, 'join-school-button');
     _expectDemoMembership();
+  });
+
+  testWidgets('A teacher can join the demo with the suggested details', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await _openDemoInvitation(tester, teacher: true);
+
+    expect(_joinEnabled(tester), isFalse);
+    await _tap(tester, 'teacher-confirmation-checkbox');
+    expect(_joinEnabled(tester), isTrue);
+    await _tap(tester, 'join-school-button');
+
+    _expectDemoMembership();
+    expect(find.text('Anna Nowak'), findsOneWidget);
+  });
+
+  testWidgets('Server invitations never suggest a demo identity', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      AlarmSystemApp(
+        demoMode: false,
+        api: FakeSchoolApi(teacher: true),
+        sessionStore: FakeSessionStore(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('demo-invitations-button')), findsNothing);
+    await _tap(tester, 'manual-code-button');
+    expect(find.textContaining('demo'), findsNothing);
+    await tester.enterText(find.byKey(const Key('join-code-field')), testCode);
+    await _tap(tester, 'verify-code-button');
+    await _tap(tester, 'teacher-confirmation-checkbox');
+
+    expect(find.text('Anna'), findsNothing);
+    expect(find.text('Nowak'), findsNothing);
+    expect(_joinEnabled(tester), isFalse);
+    expect(find.text('Dołącz do szkoły'), findsOneWidget);
   });
 
   testWidgets('Teacher joining requires valid names and UI confirmation', (
@@ -237,10 +295,7 @@ bool _joinEnabled(WidgetTester tester) =>
     null;
 
 void _expectDemoMembership() {
-  expect(
-    find.text('Tryb testowy · brak połączenia z serwerem'),
-    findsOneWidget,
-  );
+  expect(find.text('Demo offline · tylko na tym telefonie'), findsOneWidget);
   expect(find.text('Twoja szkoła'), findsOneWidget);
   expect(find.text('Szkoła demonstracyjna'), findsWidgets);
   expect(

@@ -39,9 +39,11 @@ public class MainActivity extends FlutterActivity {
     public void configureFlutterEngine(FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
         alarmNotifications = new AlarmNotificationsBridge(this, flutterEngine);
-        pushNotifications = new PushNotificationsBridge(this, flutterEngine);
-        pushEvents = new PushEventsBridge(this, flutterEngine);
-        session = new SessionBridge(this, flutterEngine);
+        if ("connected".equals(BuildConfig.FLAVOR)) {
+            pushNotifications = new PushNotificationsBridge(this, flutterEngine);
+            pushEvents = new PushEventsBridge(this, flutterEngine);
+            session = new SessionBridge(this, flutterEngine);
+        }
     }
 
     @Override

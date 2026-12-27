@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show appFlavor;
+
 /// Public build configuration. Credentials never belong in dart-define values.
 class ApiConfig {
   ApiConfig({required Uri baseUrl, this.timeout = const Duration(seconds: 90)})
@@ -21,10 +23,7 @@ class ApiConfig {
     );
   }
 
-  static const demoMode = bool.fromEnvironment(
-    'DEMO_MODE',
-    defaultValue: false,
-  );
+  static const demoMode = appFlavor != 'connected';
   final Uri baseUrl;
   final Duration timeout;
 

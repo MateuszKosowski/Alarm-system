@@ -4,17 +4,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/model/notification_settings.dart';
-import 'package:mobile/model/push_status.dart';
 import 'package:mobile/model/school_membership.dart';
 import 'package:mobile/model/school_role.dart';
 import 'package:mobile/repository/membership_repository.dart';
 import 'package:mobile/screens/school_home_screen.dart';
 import 'package:mobile/screens/school_invitation_screen.dart';
 import 'package:mobile/service/notification_service.dart';
-import 'package:mobile/service/push_notification_service.dart';
 import 'package:mobile/widgets/onboarding_layout.dart';
 
 void main() {
+  testWidgets(
+    'A demo drill never starts audio, connects push or persists the alarm',
+    (tester) async {
+      final storage = _FakeMembershipRepository(_teacher);
+      final notifications = _FakeNotificationService();
+      await _openApp(tester, storage, notifications);
+      await _tap(tester, 'demo-simulate-button');
+      await _tap(tester, 'demo-switch-view-button');
+      await _tap(tester, 'configure-notifications-button');
+      expect(find.byKey(const Key('push-connect-button')), findsNothing);
+      expect(find.byKey(const Key('remote-push-test-button')), findsNothing);
+      await _reopenApp(tester, storage, notifications);
+      expect(find.text('Brak alarmu'), findsOneWidget);
+      expect(find.text('Nauczyciel'), findsOneWidget);
+      expect(notifications.showCalls, 0);
+      expect(storage.saveCalls, 0);
+    },
+  );
+
   testWidgets('A saved student opens the school home without scanning again', (
     tester,
   ) async {
@@ -59,7 +76,6 @@ void main() {
         demoMode: true,
         membershipRepository: storage,
         notificationService: notifications,
-        pushNotificationService: _FakePushNotificationService(),
       ),
     );
     await tester.pump();
@@ -364,7 +380,6 @@ Future<void> _openApp(
       demoMode: true,
       membershipRepository: storage,
       notificationService: notifications,
-      pushNotificationService: _FakePushNotificationService(),
     ),
   );
   await tester.pumpAndSettle();
@@ -479,22 +494,6 @@ class _FakeMembershipRepository implements MembershipRepository {
     if (clearFailure != null) throw clearFailure!;
     membership = null;
   }
-}
-
-class _FakePushNotificationService implements PushNotificationService {
-  static const _status = PushStatus(supported: false);
-
-  @override
-  Future<PushStatus> getStatus() async => _status;
-
-  @override
-  Future<PushStatus> connect() async => _status;
-
-  @override
-  Future<PushStatus> disconnect() async => _status;
-
-  @override
-  Future<void> openBatterySettings() async {}
 }
 
 class _FakeNotificationService implements NotificationService {

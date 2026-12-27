@@ -20,19 +20,15 @@ void main() {
     expect(find.text('Twoja szkoła'), findsOneWidget);
     expect(find.text('Szkoła nr 1'), findsOneWidget);
     expect(find.text('Uczeń'), findsOneWidget);
-    expect(find.text('Połączenie ze szkołą nieaktywne'), findsOneWidget);
-    expect(
-      find.text('Odbieranie alarmów będzie dostępne po połączeniu z serwerem.'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Podgląd'), findsNothing);
-    expect(find.textContaining('Tu będzie'), findsNothing);
-    expect(find.text('Tryb testowy'), findsNothing);
-    expect(
-      find.text('Tryb testowy · brak połączenia z serwerem'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Brak aktywnego alarmu'), findsNothing);
+    expect(find.text('Demo offline · tylko na tym telefonie'), findsOneWidget);
+    expect(find.text('Brak alarmu'), findsOneWidget);
+    expect(find.byKey(const Key('refresh-school-button')), findsNothing);
+    await _tap(tester, 'demo-simulate-button');
+    expect(find.text('Alarm testowy'), findsOneWidget);
+    expect(find.text('Odwołaj alarm'), findsNothing);
+    await _tap(tester, 'demo-simulate-button');
+    expect(find.text('Alarm odwołany'), findsOneWidget);
+    expect(configureCalls, 0);
 
     await _tap(tester, 'configure-notifications-button');
     expect(configureCalls, 1);
@@ -59,7 +55,23 @@ void main() {
     expect(find.text('Anna Kowalska'), findsOneWidget);
     expect(find.text('Powiadomienia i dźwięk skonfigurowane'), findsOneWidget);
     expect(find.text('Otwórz ustawienia'), findsOneWidget);
-    expect(find.text('Połączenie ze szkołą nieaktywne'), findsOneWidget);
+    expect(find.text('Symuluj alarm'), findsOneWidget);
+    await _tap(tester, 'demo-simulate-button');
+    expect(find.text('Alarm testowy'), findsOneWidget);
+    await _tap(tester, 'demo-switch-view-button');
+    expect(find.text('Uczeń'), findsOneWidget);
+    expect(find.text('Alarm testowy'), findsOneWidget);
+    expect(find.text('Odwołaj alarm'), findsNothing);
+    expect(
+      find.textContaining('Anna Kowalska', findRichText: true),
+      findsOneWidget,
+    );
+    await _tap(tester, 'demo-switch-view-button');
+    await _tap(tester, 'demo-cancel-alarm-button');
+    expect(find.text('Alarm odwołany'), findsOneWidget);
+    await _tap(tester, 'demo-switch-view-button');
+    expect(find.text('Alarm odwołany'), findsOneWidget);
+    expect(find.text('Uczeń'), findsOneWidget);
   });
 
   testWidgets(

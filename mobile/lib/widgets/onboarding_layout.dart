@@ -105,7 +105,7 @@ class PreviewNotice extends StatelessWidget {
           SizedBox(width: 9),
           Expanded(
             child: Text(
-              'Tryb testowy · brak połączenia z serwerem',
+              'Demo offline · tylko na tym telefonie',
               style: TextStyle(
                 color: Color(0xFF79551C),
                 fontSize: 12,

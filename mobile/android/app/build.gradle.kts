@@ -39,18 +39,6 @@ fun publicIntSetting(name: String, fallback: Int, allowed: IntRange): Int {
     return value
 }
 
-val releaseKeysFile = rootProject.file("key.properties")
-val releaseKeys = Properties().apply {
-    if (releaseKeysFile.isFile) releaseKeysFile.inputStream().use { load(it) }
-}
-if (releaseKeysFile.isFile) {
-    listOf("storeFile", "storePassword", "keyAlias", "keyPassword").forEach { name ->
-        require(!releaseKeys.getProperty(name).isNullOrBlank()) {
-            "android/key.properties must define $name"
-        }
-    }
-}
-
 android {
     namespace = "pl.schoolalarm.mobile"
     compileSdk = flutter.compileSdkVersion
@@ -58,6 +46,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 
     compileOptions {
@@ -67,14 +56,8 @@ android {
 
     defaultConfig {
         applicationId = "pl.schoolalarm.mobile"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         buildConfigField("int", "PUSH_TEST_MAX_TTL_SECONDS",
@@ -101,22 +84,41 @@ android {
             publicIntSetting("NATIVE_RECEIPT_MAX_AGE_SECONDS", 172800, 300..604800).toString())
     }
 
-    signingConfigs {
-        if (releaseKeysFile.isFile) {
-            create("production") {
-                storeFile = rootProject.file(releaseKeys.getProperty("storeFile"))
-                storePassword = releaseKeys.getProperty("storePassword")
-                keyAlias = releaseKeys.getProperty("keyAlias")
-                keyPassword = releaseKeys.getProperty("keyPassword")
+    // Keep demo and server credentials independent. Missing keys produce an
+    // unsigned release, never one signed with the debug or other flavor's key.
+    fun releaseKey(fileName: String, configName: String) = rootProject.file(fileName)
+        .takeIf { it.isFile }?.let { file ->
+            val keys = Properties().apply { file.inputStream().use { load(it) } }
+            fun required(name: String) = requireNotNull(keys.getProperty(name)?.takeIf { it.isNotBlank() }) {
+                "android/$fileName must define $name"
             }
+            signingConfigs.create(configName) {
+                storeFile = rootProject.file(required("storeFile"))
+                storePassword = required("storePassword")
+                keyAlias = required("keyAlias")
+                keyPassword = required("keyPassword")
+            }
+        }
+
+    val demoKey = releaseKey("demo-key.properties", "demoReleaseKey")
+    val productionKey = releaseKey("key.properties", "production")
+    flavorDimensions += "mode"
+    productFlavors {
+        create("demo") {
+            dimension = "mode"
+            applicationIdSuffix = ".demo"
+            resValue("string", "app_name", "AlarmSystem Demo")
+            signingConfig = demoKey
+        }
+        create("connected") {
+            dimension = "mode"
+            resValue("string", "app_name", "AlarmSystem")
+            signingConfig = productionKey
         }
     }
 
     buildTypes {
         release {
-            // Without private signing configuration this produces an unsigned
-            // artifact. A production build must never fall back to a debug key.
-            if (releaseKeysFile.isFile) signingConfig = signingConfigs.getByName("production")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
