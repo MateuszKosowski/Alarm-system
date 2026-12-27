@@ -1,0 +1,67 @@
+name: Demo APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --release --no-pub --flavor demo
+      - name: Check permissions and sign a disposable test copy
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=build/app/outputs/flutter-apk/app-demo-release.apk
+          "$tools/aapt2" dump permissions "$apk" > permissions.txt
+          cat permissions.txt
+          if grep -Fq android.permission.INTERNET permissions.txt; then exit 1; fi
+          "$tools/zipalign" -P 16 -f 4 "$apk" demo-unsigned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.p12" -storepass test-only \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/smoke.p12" --ks-pass pass:test-only \
+            --out smoke.apk demo-unsigned.apk
+      - name: Enable the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test the minified APK on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          working-directory: mobile
+          script: |
+            adb install smoke.apk
+            python3 tool/demo_smoke.py screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: demo-screenshots
+          path: mobile/screenshots/*.png
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-unsigned
+          path: mobile/demo-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
