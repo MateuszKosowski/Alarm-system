@@ -1,27 +1,27 @@
-# AlarmSystem na Androida
+# AlarmSystem for Android
 
-[**Pobierz demo APK**](https://github.com/MateuszKosowski/Alarm-system/releases/download/v0.2.0/AlarmSystem-demo-0.2.0.apk) · [Opis projektu](../README.md) · [Testy na telefonach](../docs/testy-urzadzen.md)
+[**Download the demo APK**](https://github.com/MateuszKosowski/Alarm-system/releases/download/v0.2.0/AlarmSystem-demo-0.2.0.apk) · [Project overview](../README.md) · [Device test log (Polish)](../docs/testy-urzadzen.md)
 
-Wersja demonstracyjna działa na jednym urządzeniu. Wersja z serwerem wymaga własnego wdrożenia. Aplikacje mają osobne identyfikatory, dzięki czemu można je zainstalować obok siebie.
+Flutter provides the interface. Native Java code handles notification channels, vibration, audio playback and background delivery on Android. The two build variants have separate application IDs so they can be installed side by side.
 
-| Wariant | Identyfikator Androida | Zastosowanie |
+| Variant | Android application ID | Features |
 | --- | --- | --- |
-| `demo` (domyślny) | `pl.schoolalarm.mobile.demo` | Fikcyjna szkoła, dwa widoki tego samego alarmu i lokalna próba dźwięku. |
-| `connected` | `pl.schoolalarm.mobile` | Dołączenie kodem QR, API przez HTTPS, rejestracja w Pushy i odbiór w tle. |
+| `demo` (default) | `pl.schoolalarm.mobile.demo` | Fictional school, two views of a single simulated drill and an optional local sound test. |
+| `connected` | `pl.schoolalarm.mobile` | School-issued invitations, HTTPS API, Pushy registration and background delivery. Requires your own server. |
 
-## Demo offline
+## Explore the offline demo
 
-Dotknij **Wybierz rolę → Nauczyciel**, potwierdź przykładowe dane i wybierz **Dołącz testowo**.
-Po uruchomieniu symulacji przełącz widok na ucznia. Powrót do widoku nauczyciela umożliwia odwołanie alarmu.
-Możesz też zacząć jako uczeń i zasymulować odbiór obu zdarzeń.
+The app is in Polish. Choose **Wybierz rolę → Nauczyciel** (teacher), confirm the sample details and tap **Dołącz testowo** (join). Start a drill with **Symuluj alarm** and switch to the student view with **Zobacz jako uczeń**. Switch back to the teacher view to cancel. You can also start as **Uczeń** (student) and simulate receiving a drill and its cancellation.
 
-- Symulacja na ekranie jest cicha. **Otwórz ustawienia → Uruchom próbę alarmu** pozwala osobno sprawdzić powiadomienie, dźwięk i wibracje na tym telefonie. Próba wymaga potwierdzenia.
-- Aplikacja zapamiętuje lokalnie dane z formularza. Użyj fikcyjnych danych. **Opuść szkołę** usuwa przypisanie. Zmiana widoku podczas symulacji nie zmienia zapisanej roli.
-- Aby sprawdzić skaner, otwórz na komputerze [stronę z kodami demo](demo/index.html) z lokalnej kopii repozytorium. Kody są też dostępne osobno dla [nauczyciela](demo/teacher.svg) i [ucznia](demo/student.svg).
+- **Sound and vibration** are optional. Tap **Otwórz ustawienia → Uruchom próbę alarmu** and confirm the local test. The on-screen simulation itself is silent.
+- **Local data** includes the selected role and the example teacher name, if applicable. Use fictional details. **Opuść szkołę** (leave school) clears the saved membership. Switching views during a drill leaves the saved role unchanged.
+- **QR scanning** is optional. Open the [demo code page](demo/index.html) from a local checkout on another screen, or display the [teacher](demo/teacher.svg) or [student](demo/student.svg) code directly.
 
-## Uruchomienie ze źródeł
+## Run from source
 
-Polecenia wykonaj w katalogu `mobile`. Projekt sprawdzono na Flutterze 3.47.7 z Dartem 3.13.5 i Android SDK 36. APK można instalować od Androida 7.0. Obsługa kanałów powiadomień wymaga Androida 8.0 lub nowszego.
+The project was tested with Flutter 3.47.7, Dart 3.13.5 and Android SDK 36. Installation requires Android 7.0 or later. Notification channel configuration requires Android 8.0 or later.
+
+Run these commands from `mobile` with an emulator or USB debugging device available.
 
 ```sh
 flutter pub get
@@ -29,13 +29,15 @@ flutter devices
 flutter run
 ```
 
-Dla wersji serwerowej skopiuj [config/server.json](config/server.json) do `config/server.local.json` i zmień `API_BASE_URL` na własny adres HTTPS dostępny z telefonu, bez ścieżki i parametrów. Klucz Pushy pozostaje po stronie backendu.
+## Connect to your own backend
+
+Copy [config/server.json](config/server.json) to `config/server.local.json` and replace `API_BASE_URL` with your own HTTPS origin, reachable from the phone and free of paths or query parameters. The original deployment is offline. Keep the Pushy secret API key on the server.
 
 ```sh
 flutter run --flavor connected --dart-define-from-file=config/server.local.json
 ```
 
-## Weryfikacja i budowanie
+## Test and build
 
 ```sh
 flutter analyze
@@ -43,8 +45,14 @@ flutter test
 flutter build apk --debug --flavor demo
 ```
 
-Po pierwszej kompilacji uruchom w katalogu `android` testy JVM poleceniem `./gradlew :app:testDemoDebugUnitTest :app:testConnectedDebugUnitTest`. W PowerShell użyj `.\gradlew.bat`.
+The first Android build prepares the Gradle wrapper. From `mobile/android`, run `./gradlew :app:testDemoDebugUnitTest :app:testConnectedDebugUnitTest`. On Windows use `.\gradlew.bat`.
 
-Podpisane wydanie demonstracyjne buduje się poleceniem `flutter build apk --release --flavor demo` po [konfiguracji klucza](../docs/stack-technologiczny.md#demo-offline). Bez prywatnego klucza ten wariant release pozostaje niepodpisany. Gotowy plik znajdziesz w `build/app/outputs/flutter-apk/app-demo-release.apk`.
+For a signed release, create a private `android/demo-key.properties` file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. The keystore path is relative to `mobile/android` unless absolute. The connected variant uses a separate `android/key.properties`. Release builds remain unsigned if the corresponding file is absent.
 
-Więcej o [ustawieniach kompilacji](../docs/konfiguracja-env.md#11-konfiguracja-fluttera) i [natywnej obsłudze alarmu](../docs/powiadomienia-android.md).
+```sh
+flutter build apk --release --flavor demo
+```
+
+The output is `build/app/outputs/flutter-apk/app-demo-release.apk`. The [release workflow](../.github/workflows/demo.yml) uses a temporary test key on an Android emulator. The distribution key stays outside CI.
+
+[Build configuration (Polish)](../docs/konfiguracja-env.md#11-konfiguracja-fluttera) · [Native notification handling (Polish)](../docs/powiadomienia-android.md)

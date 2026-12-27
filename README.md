@@ -1,50 +1,54 @@
 # AlarmSystem
 
 [![CI](https://github.com/MateuszKosowski/Alarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/MateuszKosowski/Alarm-system/actions/workflows/ci.yml)
-[![Demo APK](https://img.shields.io/badge/Android-pobierz_APK-087F82?logo=android&logoColor=white)](https://github.com/MateuszKosowski/Alarm-system/releases/download/v0.2.0/AlarmSystem-demo-0.2.0.apk)
+[![Android demo](https://img.shields.io/badge/Android-Download_APK-087F82?logo=android&logoColor=white)](https://github.com/MateuszKosowski/Alarm-system/releases/download/v0.2.0/AlarmSystem-demo-0.2.0.apk)
 
-Nauczyciel ogłasza próbny alarm, a uczeń może odebrać go na zablokowanym telefonie. Co się stanie, jeśli sieć dostarczy odwołanie **przed** samym alarmem? Aplikacja zapamięta odwołanie i zignoruje spóźniony sygnał.
+A school drill notification prototype built with **Java 25, Spring Boot, PostgreSQL and Flutter**. Teachers can start and cancel drills. Students receive updates on Android, including when their phones are locked. Administrators manage schools, QR invitations and devices through a web dashboard.
 
-AlarmSystem to prototyp szkolnego systemu powiadomień. Łączy aplikację **Flutter**, natywny odbiornik **Android** oraz panel i API w **Javie 25 i Spring Boot**. Projekt zakończył się na etapie alarmów testowych. Dawne wdrożenie jest wyłączone. **Demo działa bez serwera**, na jednym telefonie.
+What happens if a cancellation reaches a phone **before** the alarm? The native Android receiver remembers the newer revision and ignores the late start message. The [delivery logic](#how-the-connected-system-works) also covers retries, server restarts and duplicate events.
+
+**Project status** — Development has ended and the original server is offline. The Android demo runs entirely on one phone. The prototype is for test drills only and should never be used for real emergencies.
 
 <p align="center">
-  <img src="docs/screenshots/welcome.png" width="30%" alt="Ekran startowy z wyborem roli bez kodu QR">
-  <img src="docs/screenshots/student.png" width="30%" alt="Widok ucznia podczas alarmu testowego">
-  <img src="docs/screenshots/cancelled.png" width="30%" alt="Widok nauczyciela po odwołaniu alarmu">
+  <img src="docs/screenshots/welcome.png" width="30%" alt="Welcome screen with a choice of roles or QR invitation">
+  <img src="docs/screenshots/student.png" width="30%" alt="Student view of an active drill">
+  <img src="docs/screenshots/cancelled.png" width="30%" alt="Teacher view after cancelling the drill">
 </p>
 
-## Wypróbuj na Androidzie
+## Try the Android demo
 
-**[Pobierz podpisane APK](https://github.com/MateuszKosowski/Alarm-system/releases/download/v0.2.0/AlarmSystem-demo-0.2.0.apk)** · [Wydanie 0.2.0 i suma kontrolna](https://github.com/MateuszKosowski/Alarm-system/releases/tag/v0.2.0) · [Uruchom ze źródeł](mobile/README.md)
+**[Download the signed APK](https://github.com/MateuszKosowski/Alarm-system/releases/download/v0.2.0/AlarmSystem-demo-0.2.0.apk)** · [Release notes and SHA-256](https://github.com/MateuszKosowski/Alarm-system/releases/tag/v0.2.0) · [Build from source](mobile/README.md)
 
-1. Otwórz **Wybierz rolę → Nauczyciel**, potwierdź przykładowe dane i wybierz **Dołącz testowo**.
-2. Dotknij **Symuluj alarm**, a potem **Zobacz jako uczeń**. Oba widoki pokazują stan tej samej próby.
-3. Wróć do widoku nauczyciela i wybierz **Odwołaj alarm**.
+The interface is in Polish. You can try both roles without an account, QR code or network connection.
 
-Symulacja jest cicha. W ustawieniach można osobno uruchomić próbę dźwięku i wibracji. Wydanie demonstracyjne nie ma uprawnienia do internetu i nie wysyła wiadomości na inne telefony. Projekt nie jest przeznaczony do zgłaszania rzeczywistych zagrożeń.
+1. Tap **Wybierz rolę → Nauczyciel** (choose the teacher role). Leave the example name in place, tick the confirmation box and tap **Dołącz testowo** (join the demo).
+2. Tap **Symuluj alarm** (simulate a drill), then **Zobacz jako uczeń** (view as a student). Both screens share the same drill state.
+3. Tap **Zobacz jako nauczyciel** to return to the teacher view, then **Odwołaj alarm** to cancel the drill.
 
-## Jak działa pełna wersja
+The simulation is silent. You can test sound and vibration separately in settings. The release APK has no internet permission and cannot notify other phones.
 
-Administrator tworzy szkołę i zaproszenia QR w panelu. Rola wynika z zaproszenia. Backend sprawdza uprawnienia nauczyciela, zapisuje alarm w PostgreSQL i zleca wysyłkę przez Pushy. Telefon synchronizuje stan przez HTTPS.
+## How the connected system works
 
-| Problem | Rozwiązanie w kodzie |
+An administrator creates a school and issues role-specific QR invitations. The backend checks the teacher's permissions, records the drill in PostgreSQL and queues notifications for Pushy. Phones also reconcile their state with the API over HTTPS.
+
+| Failure scenario | How the system handles it |
 | --- | --- |
-| Odwołanie dociera jako pierwsze | [Odbiornik Androida](mobile/android/app/src/main/java/pl/schoolalarm/mobile/push/SchoolAlarmMessage.java) porównuje numery rewizji. Po odwołaniu zapisanym jako rewizja 2 spóźniona rewizja 1 nie uruchomi sygnału. |
-| Telefon traci połączenie po wysłaniu polecenia | [Serwis alarmów](backend/src/main/java/pl/schoolalarm/backend/service/SchoolAlarmService.java) rozpoznaje ponowione żądanie po identyfikatorze i zwraca poprzedni wynik. |
-| Backend zatrzymuje się przed wysyłką | Stan alarmu i zlecenia wysyłki trafiają do jednej transakcji. Po restarcie [mechanizm obsługi kolejki](backend/src/main/java/pl/schoolalarm/backend/service/PushQueueDispatcher.java) wznawia pracę z PostgreSQL. |
-| Ekran jest zablokowany | [Natywna usługa Androida](mobile/android/app/src/main/java/pl/schoolalarm/mobile/notifications/AlarmPlaybackService.java) obsługuje krótki sygnał niezależnie od interfejsu Fluttera. Działanie zależy od uprawnień, ustawień i producenta telefonu. |
+| A cancellation arrives before the start message | The [Android receiver](mobile/android/app/src/main/java/pl/schoolalarm/mobile/push/SchoolAlarmMessage.java) compares revisions. Once it stores revision 2, a delayed revision 1 cannot restart the alarm. |
+| A teacher loses connectivity after sending a command | The [alarm service](backend/src/main/java/pl/schoolalarm/backend/service/SchoolAlarmService.java) recognizes the request ID and returns the original result on retry. |
+| The server stops before sending notifications | The alarm and outgoing messages share a database transaction. The [queue dispatcher](backend/src/main/java/pl/schoolalarm/backend/service/PushQueueDispatcher.java) resumes pending work from PostgreSQL after restart. |
+| The Flutter screen is closed | A [native Android service](mobile/android/app/src/main/java/pl/schoolalarm/mobile/notifications/AlarmPlaybackService.java) handles short audio playback. Permissions, volume and device-specific background restrictions still apply. |
 
-[Diagramy przepływu danych](docs/przeplywy-danych.md) · [Schemat bazy i migracje](docs/baza-danych.md) · [Bezpieczeństwo](docs/bezpieczenstwo.md) · [Powiadomienia na Androidzie](docs/powiadomienia-android.md)
+## Administration
 
-## Panel administratora
+The Thymeleaf dashboard supports two-factor authentication with TOTP. Administrators can review registered devices, alarm history and pending deliveries. This screenshot shows a local installation with synthetic data.
 
-Panel w Thymeleaf pozwala zarządzać szkołami, zaproszeniami i urządzeniami oraz sprawdzać historię alarmów i kolejkę powiadomień. Logowanie wymaga hasła i kodu TOTP. Poniżej widok lokalnej instalacji z fikcyjnymi danymi.
+![Admin dashboard showing three schools, 126 devices and the delivery queue](docs/screenshots/dashboard.png)
 
-![Panel administratora prezentujący trzy szkoły, 126 urządzeń i kolejkę powiadomień](docs/screenshots/dashboard.png)
+## Run locally
 
-## Uruchomienie lokalne
+### Android demo
 
-**Demo ze źródeł** wymaga Flutter SDK, Android SDK oraz emulatora lub telefonu. Zacznij w katalogu głównym repozytorium.
+With Flutter, the Android SDK and a phone or emulator available, start in the repository root.
 
 ```sh
 cd mobile
@@ -52,18 +56,26 @@ flutter pub get
 flutter run
 ```
 
-**Panel i API** uruchomisz przez Docker Compose v2. Przygotuj `.env` według [instrukcji konfiguracji](docs/stack-technologiczny.md#uruchomienie-backendu-lokalnie), w tym własne hasła i klucz MFA. Polecenie wykonaj w katalogu głównym repozytorium.
+### Backend and dashboard
+
+Use Docker Compose v2 from the repository root. For a fresh installation, copy [`.env.example`](.env.example) to `.env`. Set unique values for `POSTGRES_PASSWORD` and `APP_PASSWORD`. Generate `ADMIN_MFA_ENCRYPTION_KEY` once with `openssl rand -base64 32`. Keep your existing key if you reuse a database.
 
 ```sh
 docker compose up --build -d --wait
 ```
 
-Panel będzie dostępny pod adresem [localhost:8080/admin](http://localhost:8080/admin). Flyway utworzy schemat w nowej bazie. Aby wymieniać alarmy między urządzeniami, udostępnij telefonom API przez HTTPS, skonfiguruj Pushy i zbuduj [wariant aplikacji `connected`](mobile/README.md#uruchomienie-ze-źródeł).
+Flyway initializes the database. Open [localhost:8080/admin](http://localhost:8080/admin), sign in with `APP_USER` and `APP_PASSWORD`, and enroll an authenticator app. You can explore the dashboard without a Pushy key.
 
-## Testy i ograniczenia
+To send drills between phones, configure Pushy on the backend, expose the API over HTTPS and build the [connected Android variant](mobile/README.md#connect-to-your-own-backend).
 
-[GitHub Actions](.github/workflows/ci.yml) uruchamia testy Spring Boot z PostgreSQL 18, testy JavaScript panelu, analizę i testy Fluttera oraz testy JVM obu wariantów Androida. [Osobny przepływ wydania](.github/workflows/demo.yml) instaluje APK na emulatorze i sprawdza cały scenariusz demo.
+## Testing
 
-Wersję serwerową testowano m.in. na telefonach Pixel 9 Pro XL, Samsung Galaxy S23 i realme 12 Pro+. [Dziennik prób](docs/testy-urzadzen.md) rozróżnia wyniki zaobserwowane na urządzeniach od potwierdzeń technicznych. Sam zapis o wysłaniu powiadomienia nie dowodzi, że ktoś usłyszał alarm.
+[Continuous integration](.github/workflows/ci.yml) runs Spring Boot tests against PostgreSQL 18, JavaScript tests for the dashboard, Flutter analysis and tests, and native JVM tests for both Android variants. A [separate release check](.github/workflows/demo.yml) installs a minified APK on an emulator and exercises the demo through a process restart.
 
-[Zakres projektu](docs/wymagania.md) · [Wersje narzędzi i testy lokalne](docs/stack-technologiczny.md#testy) · [Zmienne środowiskowe](docs/konfiguracja-env.md)
+The connected version was also tested on physical devices including a Pixel 9 Pro XL, Samsung Galaxy S23 and realme 12 Pro+. The [device test log](docs/testy-urzadzen.md) separates observed behavior from delivery acknowledgements. A successful delivery receipt alone cannot establish that someone heard an alarm.
+
+## Technical documentation
+
+The detailed engineering notes are in Polish.
+
+[Scope and limitations](docs/wymagania.md) · [Data flow diagrams](docs/przeplywy-danych.md) · [Database schema](docs/baza-danych.md) · [Security](docs/bezpieczenstwo.md) · [Android notifications](docs/powiadomienia-android.md) · [Setup and local tests](docs/stack-technologiczny.md) · [Environment variables](docs/konfiguracja-env.md)
