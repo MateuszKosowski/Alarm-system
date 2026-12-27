@@ -10,9 +10,11 @@ What happens if a cancellation reaches a phone **before** the alarm? The native 
 **Project status** — Development has ended and the original server is offline. The Android demo runs entirely on one phone. The prototype is for test drills only and should never be used for real emergencies.
 
 <p align="center">
-  <img src="docs/screenshots/welcome.png" width="30%" alt="Welcome screen with a choice of roles or QR invitation">
-  <img src="docs/screenshots/student.png" width="30%" alt="Student view of an active drill">
-  <img src="docs/screenshots/cancelled.png" width="30%" alt="Teacher view after cancelling the drill">
+  <img src="docs/screenshots/connected-welcome.png" width="32%" alt="Join a school by scanning a QR code or entering an invitation code">
+  <img src="docs/screenshots/teacher-alarm.png" width="32%" alt="Teacher view showing an active drill, who started it and the option to cancel it">
+  <img src="docs/screenshots/notification-settings.png" width="32%" alt="Android notification settings showing enabled alerts and alarm volume at 100%">
+  <br>
+  <em>Connected app with sample data · Join a school · Manage a drill as a teacher · Set up alerts</em>
 </p>
 
 ## Try the Android demo
@@ -29,7 +31,7 @@ The simulation is silent. You can test sound and vibration separately in setting
 
 ## How the connected system works
 
-An administrator creates a school and issues role-specific QR invitations. The backend checks the teacher's permissions, records the drill in PostgreSQL and queues notifications for Pushy. Phones also reconcile their state with the API over HTTPS.
+An administrator creates a school and issues role-specific QR invitations. When a teacher starts a drill from the [school home screen](docs/screenshots/teacher-home.png), the backend checks their permissions, records the drill in PostgreSQL and queues notifications for Pushy. Phones also reconcile their state with the API over HTTPS.
 
 | Failure scenario | How the system handles it |
 | --- | --- |
